@@ -121,7 +121,7 @@ export function TaskEditor({ detail }: { detail: TaskDetail }) {
               options={TASK_PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))}
               save={(priority) => save({ priority: priority as TaskPriority })}
             />
-            <span className="flex items-center gap-1 text-muted-foreground">
+            {!detail.personal && <><span className="flex items-center gap-1 text-muted-foreground">
               Zuständige
               <InfoHint topic="Was bedeutet Zuständige?">Wer die Aufgabe bearbeitet. Zuständige werden benachrichtigt und finden sie unter „Meine Arbeit“.</InfoHint>
             </span>
@@ -134,7 +134,7 @@ export function TaskEditor({ detail }: { detail: TaskDetail }) {
                 const res = await setAssigneesAction(detail.id, ids);
                 if (!res.ok) toast.error(res.error.message);
               }}
-            />
+            /></>}
             <DateField id="task-due" label="Fällig" hint="Bis wann die Aufgabe fertig sein soll. Überfällige Aufgaben werden hervorgehoben." initial={detail.dueDate} disabled={disabled} save={(dueDate) => save({ dueDate })} />
             <SelectField key={detail.recurrence} id="task-recurrence" label="Wiederholt"
               hint="Beim Erledigen entsteht die nächste offene Aufgabe. Der Rhythmus beginnt mit der Fälligkeit, sonst mit dem heutigen Tag. Für Änderungen öffne die nächste Aufgabe."

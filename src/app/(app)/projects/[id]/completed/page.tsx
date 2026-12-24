@@ -31,7 +31,7 @@ export default async function CompletedPage(props: {
     <WithTaskPanel taskId={params.task}>
       <div className="mx-auto w-full max-w-6xl space-y-4">
         <h2 className="text-lg font-semibold">Erledigte Aufgaben</h2>
-        <TaskFilters statuses={statuses.filter((s) => s.isDone)} members={members} labels={labels} phases={phases} filters={filters} grouped={grouped} count={rows.length} />
+        <TaskFilters statuses={statuses.filter((s) => s.isDone)} members={project.personalOwnerId ? [] : members} labels={labels} phases={phases} filters={filters} grouped={grouped} count={rows.length} />
         {rows.length === 0 ? <EmptyState title="Keine erledigten Aufgaben" text="Hier findest du alle abgeschlossenen Aufgaben des Projekts." /> : (
           <div className="relative overflow-x-auto rounded-lg border">
             <TaskTable rows={rows} statuses={statuses} sort={sort} grouped={grouped} expandDone

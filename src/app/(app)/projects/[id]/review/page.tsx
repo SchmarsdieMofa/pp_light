@@ -1,5 +1,6 @@
 import { CheckCircle2, Circle, MessageSquare } from "lucide-react";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { CloseProjectForm } from "@/components/projects/close-project-form";
 import { ProjectLifecycle } from "@/components/projects/project-lifecycle";
 import { WithTaskPanel } from "@/components/tasks/task-panel";
@@ -20,10 +21,12 @@ export default async function ReviewPage(props: {
   const { id } = await props.params;
   const params = normalizeSearchParams(await props.searchParams);
   const { actor, project, memberRole } = await loadProject(id);
+  if (project.personalOwnerId) notFound();
   const today = todayInZone();
   const report = await getProjectReport(db(), actor, project.id, today);
   const canSteer = can(actor, "project.update", projectCtx(memberRole));
   const progress = report.tasks.total === 0 ? 0 : Math.round((report.tasks.done / report.tasks.total) * 100);
+  const open = report.tasks.open + report.tasks.openSubtasks;
   const reached = report.milestones.filter((m) => m.reached).length;
 
   return (
@@ -40,7 +43,7 @@ export default async function ReviewPage(props: {
 
         <section aria-label="Kennzahlen" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat label="Erledigt" value={`${progress} %`} hint={`${report.tasks.done} von ${report.tasks.total} Aufgaben`} />
-          <Stat label="Offen" value={String(report.tasks.open)} hint={report.tasks.subtasks ? `+ ${report.tasks.subtasks} Unteraufgaben gesamt` : "Hauptaufgaben"} />
+          <Stat label="Offen" value={String(report.tasks.open)} hint={report.tasks.subtasks ? `+ ${report.tasks.openSubtasks} von ${report.tasks.subtasks} Unteraufgaben` : "Hauptaufgaben"} />
           <Stat label="Überfällig" value={String(report.tasks.overdue)} tone={report.tasks.overdue > 0 ? "danger" : undefined} hint="offen und Termin vorbei" />
           <Stat label="Meilensteine" value={`${reached}/${report.milestones.length}`} hint="erreicht" />
         </section>
@@ -62,7 +65,7 @@ export default async function ReviewPage(props: {
           </section>
         )}
 
-        <Card title={`Offene Aufgaben (${report.tasks.open})`}>
+        <Card title={`Offene Aufgaben (${open})`}>
           {report.openTasks.length === 0 ? (
             <p className="text-sm text-muted-foreground">Alles erledigt. 🎉</p>
           ) : (
@@ -130,7 +133,7 @@ export default async function ReviewPage(props: {
             )}
           </>
         ) : canSteer ? (
-          <CloseProjectForm projectId={project.id} openCount={report.tasks.open} />
+          <CloseProjectForm projectId={project.id} openCount={open} />
         ) : (
           <p className="text-sm text-muted-foreground">Abschließen können nur Owner des Projekts.</p>
         )}

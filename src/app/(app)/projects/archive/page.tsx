@@ -74,7 +74,7 @@ export default async function ArchivePage({ searchParams }: { searchParams: Prom
       </div>
 
       {visible.length === 0 ? (
-        <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+        <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
           {archived.length === 0
             ? "Noch keine Projekte im Archiv. Abgeschlossene und archivierte Projekte erscheinen hier."
             : "Keine Projekte passen zu deiner Auswahl."}

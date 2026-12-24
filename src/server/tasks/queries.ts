@@ -213,6 +213,8 @@ export type TaskDetail = {
   viewerId: string;
   projectId: string;
   projectName: string;
+  /** A task in the personal space: always mine, nobody else to assign. */
+  personal: boolean;
   key: string;
   path: string;
   title: string;
@@ -258,7 +260,7 @@ export async function getTaskDetail(db: DB, actor: Actor, taskId: string): Promi
 
   const [[project], statusList, members, projectLabels, phaseList, taskOptions, links, assignees, taskLabelRows, subtasks, checklist, parentRows, taskComments, taskAttachments, activityRows] =
     await Promise.all([
-      db.select({ name: projects.name, key: projects.key }).from(projects).where(eq(projects.id, task.projectId)),
+      db.select({ name: projects.name, key: projects.key, personalOwnerId: projects.personalOwnerId }).from(projects).where(eq(projects.id, task.projectId)),
       listStatuses(db, task.projectId),
       listMembers(db, task.projectId),
       listLabels(db, task.projectId),
@@ -301,6 +303,7 @@ export async function getTaskDetail(db: DB, actor: Actor, taskId: string): Promi
     viewerId: actor.id,
     projectId: task.projectId,
     projectName: project.name,
+    personal: !!project.personalOwnerId,
     key: project.key,
     path: task.path,
     title: task.title,

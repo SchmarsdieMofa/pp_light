@@ -6,6 +6,11 @@
 # That way a proxy in front that handles HTTPS itself and forwards HTTP cannot end up in a redirect loop.
 {
 	auto_https disable_redirects
+	# A proxy in front of this server (PP_TRUSTED_PROXIES, e.g. 10.0.0.5): only from there forwarded addresses are believed.
+	servers {
+		trusted_proxies static {$PP_TRUSTED_PROXIES:127.0.0.1/32}
+		trusted_proxies_strict
+	}
 }
 
 (app) {
@@ -20,7 +25,10 @@
 
 	# Caddy replaces X-Forwarded-For/-Proto from clients with what it saw itself: the app's per-IP login lock cannot be
 	# dodged, and the app knows whether the request really came in over HTTPS.
-	reverse_proxy app:3000
+	# {client_ip} is the sender itself or, behind a trusted proxy, the client that proxy reported.
+	reverse_proxy app:3000 {
+		header_up X-Forwarded-For {client_ip}
+	}
 }
 
 http:// {

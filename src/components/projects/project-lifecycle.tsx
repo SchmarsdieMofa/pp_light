@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
 import { archiveProjectAction, deleteProjectAction, restoreProjectAction } from "@/app/(app)/projects/actions";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -91,13 +92,13 @@ export function DeleteProject(props: { projectId: string; projectKey: string; pr
           router.push("/projects");
         })}
       >
-        <input
+        <Input
           aria-label="Kürzel zur Bestätigung"
           autoComplete="off"
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
           placeholder={props.projectKey}
-          className="h-9 w-full rounded-md border bg-background px-2 font-mono text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="font-mono"
         />
       </ConfirmAction>
     </div>

@@ -7,6 +7,7 @@ import { byPosition, byPath } from "@/server/db/order";
 import { labels, projectAccess, projects, statuses, taskAssignees, taskLabels, tasks, userPreferences } from "@/server/db/schema";
 import { DomainError } from "@/server/errors";
 import { assertCan, projectCtx, type Actor } from "@/server/permissions";
+import { ensurePersonalProject } from "@/server/projects/service";
 import { loadTaskAccess } from "@/server/tasks/access";
 import { setTaskAssignees } from "@/server/tasks/relations";
 import { createTask, moveTask, updateTask } from "@/server/tasks/service";
@@ -15,6 +16,8 @@ export type MyWorkTask = {
   id: string;
   projectId: string;
   projectName: string;
+  /** Without a project, only visible to me. */
+  personal: boolean;
   key: string;
   path: string;
   title: string;
@@ -34,6 +37,7 @@ export async function listMyWork(db: DB, actor: Actor): Promise<MyWorkTask[]> {
       id: tasks.id,
       projectId: tasks.projectId,
       projectName: projects.name,
+      personal: sql<boolean>`${projects.personalOwnerId} is not null`,
       key: projects.key,
       path: tasks.path,
       title: tasks.title,
@@ -76,32 +80,33 @@ export async function setMyTaskOrder(db: DB, actor: Actor, rawIds: string[]): Pr
     .onConflictDoUpdate({ target: userPreferences.userId, set: { taskOrder } });
 }
 
-/** Quick capture from the home page: a task assigned to the actor, optionally with a due date. */
+/** Quick capture from the home page: a task assigned to the actor, optionally with a due date. Without a project it is personal. */
 export async function createMyTask(
   db: DB,
   actor: Actor,
-  input: { projectId: string; title: string; dueDate: string | null },
-): Promise<{ id: string; path: string }> {
-  z.uuid().parse(input.projectId);
+  input: { projectId: string | null; title: string; dueDate: string | null },
+): Promise<{ id: string; path: string; key: string }> {
+  const projectId = input.projectId === null ? (await ensurePersonalProject(db, actor)).id : z.uuid().parse(input.projectId);
   const [membership] = await db
-    .select({ role: projectAccess.role })
+    .select({ role: projectAccess.role, key: projects.key })
     .from(projectAccess)
-    .where(and(eq(projectAccess.projectId, input.projectId), eq(projectAccess.userId, actor.id)))
+    .innerJoin(projects, eq(projects.id, projectAccess.projectId))
+    .where(and(eq(projectAccess.projectId, projectId), eq(projectAccess.userId, actor.id)))
     .limit(1);
   if (!membership || membership.role === "guest") {
     throw new DomainError("VALIDATION", "Hier kannst du dir keine Aufgaben zuweisen – du bist kein Mitglied dieses Projekts.");
   }
   // Capture is a single operation, including the project counter and activity log.
   return db.transaction(async (tx) => {
-    const task = await createTask(tx, actor, { projectId: input.projectId, title: input.title });
+    const task = await createTask(tx, actor, { projectId, title: input.title });
     await setTaskAssignees(tx, actor, task.id, [actor.id]);
     if (input.dueDate !== null) await updateTask(tx, actor, task.id, task.updatedAt.toISOString(), { dueDate: input.dueDate });
-    return { id: task.id, path: task.path };
+    return { id: task.id, path: task.path, key: membership.key };
   });
 }
 
-/** Moves a task to the end of its project's first "done" column. */
-export async function completeTask(db: DB, actor: Actor, taskId: string): Promise<void> {
+/** Moves a task to the end of its project's first "done" column. Returns the column it came from, for undoing. */
+export async function completeTask(db: DB, actor: Actor, taskId: string): Promise<{ previousStatusId: string }> {
   const { task, role } = await loadTaskAccess(db, actor, taskId);
   assertCan(actor, "task.update", projectCtx(role));
   const [done] = await db
@@ -111,7 +116,8 @@ export async function completeTask(db: DB, actor: Actor, taskId: string): Promis
     .orderBy(byPosition(statuses.position))
     .limit(1);
   if (!done) throw new DomainError("VALIDATION", "Dieses Projekt hat keine Erledigt-Spalte.");
-  if (task.statusId === done.id) return;
+  const previous = { previousStatusId: task.statusId };
+  if (task.statusId === done.id) return previous;
   const [last] = await db
     .select({ id: tasks.id })
     .from(tasks)
@@ -119,18 +125,19 @@ export async function completeTask(db: DB, actor: Actor, taskId: string): Promis
     .orderBy(desc(byPosition(tasks.position)), desc(tasks.number))
     .limit(1);
   await moveTask(db, actor, task.id, { statusId: done.id, afterId: last?.id ?? null, beforeId: null });
+  return previous;
 }
 
-/** Moves a done task back to the end of its project's first open column. */
-export async function reopenTask(db: DB, actor: Actor, taskId: string): Promise<void> {
+/** Moves a done task back to the end of `statusId` (undo) if that is still an open column, otherwise of the first open one. */
+export async function reopenTask(db: DB, actor: Actor, taskId: string, statusId?: string): Promise<void> {
   const { task, role } = await loadTaskAccess(db, actor, taskId);
   assertCan(actor, "task.update", projectCtx(role));
-  const [open] = await db
+  const columns = await db
     .select()
     .from(statuses)
     .where(and(eq(statuses.projectId, task.projectId), eq(statuses.isDone, false)))
-    .orderBy(byPosition(statuses.position))
-    .limit(1);
+    .orderBy(byPosition(statuses.position));
+  const open = columns.find((column) => column.id === statusId) ?? columns[0];
   if (!open) throw new DomainError("VALIDATION", "Dieses Projekt hat keine offene Spalte.");
   if (task.statusId === open.id) return;
   const [last] = await db
@@ -144,13 +151,14 @@ export async function reopenTask(db: DB, actor: Actor, taskId: string): Promise<
 
 /**
  * Active projects where the actor can capture a task for themselves: they must be an owner or member,
- * because only members can be assignees – admins without membership included.
+ * because only members can be assignees – admins without membership included. The personal space is not listed:
+ * it is offered as "no project" and may not exist yet.
  */
 export async function listCapturableProjects(db: DB, actor: Actor): Promise<{ id: string; name: string; key: string }[]> {
   return db
     .select({ id: projects.id, name: projects.name, key: projects.key })
     .from(projects)
     .innerJoin(projectAccess, and(eq(projectAccess.projectId, projects.id), eq(projectAccess.userId, actor.id)))
-    .where(and(isNull(projects.archivedAt), ne(projectAccess.role, "guest")))
+    .where(and(isNull(projects.archivedAt), isNull(projects.personalOwnerId), ne(projectAccess.role, "guest")))
     .orderBy(asc(projects.name));
 }

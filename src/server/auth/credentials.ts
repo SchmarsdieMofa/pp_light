@@ -1,7 +1,7 @@
 import { loginSchema } from "@/lib/schemas/auth";
 import type { DB } from "@/server/db/client";
 import { normalizeEmail, verifyCredentials, type User } from "@/server/users/service";
-import { clearFailures, emailKey, ipKey, LOGIN_LIMITS, lockedFor, recordFailure } from "./throttle";
+import { clearFailures, emailKey, forgiveAttempt, ipKey, LOGIN_LIMITS, lockedFor, recordFailure } from "./throttle";
 
 export type CredentialsResult = { user: User } | { locked: true; retryAfterSeconds: number } | null;
 
@@ -17,13 +17,18 @@ export async function authorizeCredentials(db: DB, raw: unknown, ip: string, now
   const retryAfterSeconds = await lockedFor(db, keys, now);
   if (retryAfterSeconds > 0) return { locked: true, retryAfterSeconds };
 
-  const user = await verifyCredentials(db, email, parsed.data.password);
-  if (!user) {
-    await recordFailure(db, emailKey(email), LOGIN_LIMITS.email, now);
-    await recordFailure(db, ipKey(ip), LOGIN_LIMITS.ip, now);
-    return null;
+  // Count the attempt before the slow password check: otherwise many simultaneous guesses would all pass the lock.
+  const locked = async () => ({ locked: true as const, retryAfterSeconds: Math.max(1, await lockedFor(db, keys, now)) });
+  if (!(await recordFailure(db, ipKey(ip), LOGIN_LIMITS.ip, now))) return locked();
+  if (!(await recordFailure(db, emailKey(email), LOGIN_LIMITS.email, now))) {
+    await forgiveAttempt(db, ipKey(ip), LOGIN_LIMITS.ip);
+    return locked();
   }
+  const user = await verifyCredentials(db, email, parsed.data.password);
+  if (!user) return null;
   await clearFailures(db, emailKey(email));
+  // Only this one attempt: a valid account must not wipe the failures of others behind the same IP.
+  await forgiveAttempt(db, ipKey(ip), LOGIN_LIMITS.ip);
   return { user };
 }
 

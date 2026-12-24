@@ -45,14 +45,14 @@ export async function readFeed(db: DB, token: string) {
   const [events, work] = await Promise.all([listAppointments(db, actor), listMyWork(db, actor)]);
   const calendar = ical({ name: "pp_light · Meine Planung" });
   for (const event of events) {
-    if (event.isPersonal && !feed.includePrivate) continue;
+    if ((event.isPersonal || event.inPersonalSpace) && !feed.includePrivate) continue;
     calendar.createEvent({
       id: `appointment-${event.id}@pp-light`, start: new Date(event.startsAt), end: new Date(event.endsAt),
       summary: `${event.key} · ${event.title}`, location: event.location, class: ICalEventClass.PRIVATE,
     });
   }
   for (const task of work) {
-    if (!task.dueDate) continue;
+    if (!task.dueDate || (task.personal && !feed.includePrivate)) continue;
     calendar.createEvent({
       id: `task-${task.id}@pp-light`, allDay: true,
       start: new Date(task.dueDate), end: new Date(addDays(task.dueDate, 1)),

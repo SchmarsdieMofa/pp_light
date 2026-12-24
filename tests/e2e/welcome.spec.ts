@@ -30,7 +30,10 @@ test("a new user gets the welcome tour once and can open it again", async ({ pag
   // Members get no admin step; without a project the tour ends with the way to create one.
   await expect(tour.getByRole("heading", { name: "Benachrichtigungen" })).toBeVisible();
   await expect(tour.getByRole("button", { name: "Überspringen" })).toHaveCount(0);
+  // The reload below must not overtake the request that remembers the finished tour.
+  const saved = page.waitForResponse((res) => res.request().method() === "POST");
   await tour.getByRole("button", { name: "Erstes Projekt anlegen" }).click();
+  await saved;
   await expect(page.getByRole("dialog", { name: "Neues Projekt" })).toBeVisible();
   await page.keyboard.press("Escape");
 

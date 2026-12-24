@@ -106,7 +106,8 @@ export async function getAttachmentForDownload(db: DB, actor: Actor, attachmentI
 
 export async function deleteAttachment(db: DB, actor: Actor, attachmentId: string, uploadDir: string): Promise<void> {
   const { attachment, task, role } = await loadAttachment(db, actor, attachmentId);
-  if (attachment.uploadedBy !== actor.id && !can(actor, "project.update", projectCtx(role))) {
+  // An archived project is read-only, also for whoever uploaded the file.
+  if (role === "readonly" || (attachment.uploadedBy !== actor.id && !can(actor, "project.update", projectCtx(role)))) {
     throw new DomainError("FORBIDDEN", "Dafür fehlt die Berechtigung.");
   }
   await db.transaction(async (tx) => {

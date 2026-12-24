@@ -162,6 +162,27 @@
       "when": 1797539191483,
       "tag": "0022_planning_tools",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798122502276,
+      "tag": "0023_personal_project",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798122874833,
+      "tag": "0024_reliability",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798124182861,
+      "tag": "0025_mail_expiry",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@ import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { addDependencyAction, previewDependencyAction, removeDependencyAction, updateDependencyLagAction } from "@/app/(app)/tasks/actions";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { formatDate } from "@/lib/dates";
 import type { ActionResult } from "@/server/action-result";
 import type { DependencyPreviewMove } from "@/server/dependencies/service";
@@ -14,7 +15,6 @@ import type { TaskDetail } from "@/server/tasks/queries";
 import { InfoHint } from "@/components/ui/info-hint";
 import { useTaskHref } from "./use-task-href";
 
-const selectClass = "h-8 rounded-md border bg-background px-2 text-sm";
 const movedCountKey = "pp-light:dependency-moved-count";
 
 function useRun() {
@@ -112,7 +112,7 @@ function DependencyList(props: {
           {selected && (
             <>
               <label className="flex items-center gap-1 text-xs">Abstand
-                <input aria-label={`Abstand für ${props.title}`} type="number" min={0} max={3650} className={`${selectClass} w-16`}
+                <Input aria-label={`Abstand für ${props.title}`} type="number" min={0} max={3650} className="w-18"
                   value={lag} onChange={(event) => setLag(Number(event.target.value))} />
               </label>
               <Button type="submit" size="sm" disabled={pending || moves !== null}>Hinzufügen</Button>
@@ -156,8 +156,8 @@ function DependencyRow(props: { detail: TaskDetail; link: TaskLink; isBlockerLis
       {props.detail.canEdit ? (
         <>
           <label className="ml-auto flex items-center gap-1">Abstand
-            <input type="number" min={0} max={3650} aria-label={`Abstand zu ${props.link.title}`}
-              className={`${selectClass} w-16`} value={lag} disabled={pending}
+            <Input type="number" min={0} max={3650} aria-label={`Abstand zu ${props.link.title}`}
+              className="w-18" value={lag} disabled={pending}
               onChange={(event) => setLag(Number(event.target.value))} />
           </label>
           {lag !== props.link.lagDays && (

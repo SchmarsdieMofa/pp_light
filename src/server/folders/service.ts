@@ -15,7 +15,7 @@ import {
 import { DomainError } from "@/server/errors";
 import { assertCan, projectCtx, type Actor } from "@/server/permissions";
 import { pruneAssignees } from "@/server/projects/access-cleanup";
-import { requireProjectAccess } from "@/server/projects/service";
+import { assertNotPersonal, requireProjectAccess } from "@/server/projects/service";
 import { assertCanFillFolder, requireFolderOwner, requireFolderRole } from "./access";
 import { escapeLike } from "@/server/tasks/queries";
 import { normalizeEmail } from "@/server/users/service";
@@ -153,12 +153,14 @@ export async function getFolderDetail(db: DB, actor: Actor, folderId: string): P
 
 async function assertAnotherOwner(ex: Executor, folderId: string, userId: string) {
   const owners = await ex
-    .select({ userId: folderMembers.userId })
+    .select({ userId: folderMembers.userId, active: users.active })
     .from(folderMembers)
+    .innerJoin(users, eq(users.id, folderMembers.userId))
     .where(and(eq(folderMembers.folderId, folderId), eq(folderMembers.role, "owner")))
-    .for("update");
-  if (!owners.some((owner) => owner.userId !== userId)) {
-    throw new DomainError("VALIDATION", "Ein Ordner braucht mindestens einen Owner.");
+    .for("update", { of: folderMembers });
+  // A deactivated owner cannot act, so they do not count.
+  if (!owners.some((owner) => owner.active && owner.userId !== userId)) {
+    throw new DomainError("VALIDATION", "Ein Ordner braucht mindestens einen aktiven Owner.");
   }
 }
 
@@ -305,6 +307,7 @@ export async function removeFolderGroup(db: DB, actor: Actor, folderId: string, 
 export async function moveProjectToFolder(db: DB, actor: Actor, projectId: string, folderId: string | null): Promise<void> {
   const access = await requireProjectAccess(db, actor, projectId);
   assertCan(actor, "project.manageMembers", projectCtx(access.role));
+  assertNotPersonal(access.project);
   await db.transaction(async (tx) => {
     // Read under the row lock: two moves at once must not both pass the check against the same source folder.
     const [{ current }] = await tx.select({ current: projects.folderId }).from(projects).where(eq(projects.id, projectId)).for("update");

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { setBaseUrlAction, setHttpsOnlyAction } from "@/app/(app)/settings/actions";
 import { AutosaveInput, useRunner } from "@/components/projects/settings-ui";
+import { Radio, RadioGroup } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
 
 export type ServerSettings = {
@@ -49,6 +50,18 @@ export function ServerPanel({ settings }: { settings: ServerSettings }) {
 
       <fieldset className="space-y-2">
         <legend className="mb-2 text-sm font-medium">Zugriff</legend>
+        <RadioGroup
+          aria-label="Zugriff"
+          className="space-y-2"
+          value={settings.httpsOnly ? "https" : "both"}
+          onValueChange={(value) => {
+            const httpsOnly = value === "https";
+            run(() => setHttpsOnlyAction(httpsOnly), () => {
+              toast.success(httpsOnly ? "Nur noch HTTPS" : "HTTP ist wieder erlaubt");
+              router.refresh();
+            });
+          }}
+        >
         {MODES.map((mode) => {
           const selected = settings.httpsOnly === mode.httpsOnly;
           const blocked = mode.httpsOnly && overHttp && !selected;
@@ -61,22 +74,7 @@ export function ServerPanel({ settings }: { settings: ServerSettings }) {
                 (blocked || pending) && "cursor-not-allowed opacity-60 hover:bg-transparent",
               )}
             >
-              <input
-                type="radio"
-                name="access-mode"
-                className="mt-1 accent-foreground"
-                checked={selected}
-                disabled={blocked || pending}
-                onChange={() =>
-                  run(
-                    () => setHttpsOnlyAction(mode.httpsOnly),
-                    () => {
-                      toast.success(mode.httpsOnly ? "Nur noch HTTPS" : "HTTP ist wieder erlaubt");
-                      router.refresh();
-                    },
-                  )
-                }
-              />
+              <Radio value={mode.httpsOnly ? "https" : "both"} className="mt-0.5 data-disabled:opacity-100" disabled={blocked || pending} />
               <span className="space-y-0.5">
                 <span className="block text-sm font-medium">{mode.label}</span>
                 <span className="block text-sm text-muted-foreground">{mode.description}</span>
@@ -84,6 +82,7 @@ export function ServerPanel({ settings }: { settings: ServerSettings }) {
             </label>
           );
         })}
+        </RadioGroup>
         {overHttp && !settings.httpsOnly && (
           <p className="text-xs text-muted-foreground">
             Du bist gerade über HTTP verbunden. „Nur HTTPS“ lässt sich nur über HTTPS einschalten – so ist sicher, dass HTTPS

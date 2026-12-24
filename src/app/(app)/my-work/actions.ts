@@ -14,23 +14,24 @@ export async function setMyTaskOrderAction(ids: string[]): Promise<ActionResult<
   });
 }
 
-export async function completeTaskAction(taskId: string): Promise<ActionResult<void>> {
+export async function completeTaskAction(taskId: string): Promise<ActionResult<{ previousStatusId: string }>> {
   const actor = await requireActor();
   return runAction(async () => {
-    await completeTask(db(), actor, taskId);
+    const result = await completeTask(db(), actor, taskId);
+    revalidatePath("/", "layout");
+    return result;
+  });
+}
+
+export async function reopenTaskAction(taskId: string, statusId?: string): Promise<ActionResult<void>> {
+  const actor = await requireActor();
+  return runAction(async () => {
+    await reopenTask(db(), actor, taskId, statusId);
     revalidatePath("/", "layout");
   });
 }
 
-export async function reopenTaskAction(taskId: string): Promise<ActionResult<void>> {
-  const actor = await requireActor();
-  return runAction(async () => {
-    await reopenTask(db(), actor, taskId);
-    revalidatePath("/", "layout");
-  });
-}
-
-export async function createMyTaskAction(input: { projectId: string; title: string; dueDate: string | null }) {
+export async function createMyTaskAction(input: { projectId: string | null; title: string; dueDate: string | null }) {
   const actor = await requireActor();
   return runAction(async () => {
     const task = await createMyTask(db(), actor, input);

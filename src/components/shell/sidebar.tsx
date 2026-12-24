@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, CalendarDays, ChartNoAxesColumn, ChevronRight, Folder as FolderIcon, FolderKanban, Home, Pin, Search, Settings2, Trash2 } from "lucide-react";
+import { Archive, CalendarDays, ChartNoAxesColumn, ChevronRight, Folder as FolderIcon, FolderKanban, Home, LockKeyhole, Pin, Search, Settings2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useState, useSyncExternalStore } from "react";
@@ -32,7 +32,7 @@ export type SidebarFolder = { id: string; name: string; role: ProjectRole };
 const navItem = "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent";
 const navActive = "bg-accent font-medium";
 
-export function Sidebar({ user, projects, folders, initialUnread, templates }: { user: { name: string; email: string }; projects: SidebarProject[]; folders: SidebarFolder[]; initialUnread: number; templates: TemplateOption[] }) {
+export function Sidebar({ user, personalId, projects, folders, initialUnread, templates }: { user: { name: string; email: string }; /** null until the personal space is used for the first time. */ personalId: string | null; projects: SidebarProject[]; folders: SidebarFolder[]; initialUnread: number; templates: TemplateOption[] }) {
   const pathname = usePathname();
   return (
     <aside className="sticky top-0 flex h-svh w-60 shrink-0 flex-col border-r bg-muted/30">
@@ -44,6 +44,15 @@ export function Sidebar({ user, projects, folders, initialUnread, templates }: {
           </Link>
           <Link href="/dashboard" className={cn(navItem, pathname === "/dashboard" && navActive)}>
             <ChartNoAxesColumn className="size-4" /> Dashboard
+          </Link>
+          <Link
+            href={personalId ? `/projects/${personalId}/board` : "/personal"}
+            // Opening /personal creates the space, so it must not be fetched ahead of the click.
+            prefetch={personalId ? undefined : false}
+            title="Aufgaben ohne Projekt, nur für dich sichtbar"
+            className={cn(navItem, personalId && pathname.startsWith(`/projects/${personalId}`) && navActive)}
+          >
+            <LockKeyhole className="size-4" /> Persönlich
           </Link>
           <Link href="/projects" className={cn(navItem, pathname === "/projects" && navActive)}>
             <FolderKanban className="size-4" /> Projektübersicht

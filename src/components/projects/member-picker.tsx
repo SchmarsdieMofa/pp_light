@@ -4,13 +4,11 @@ import { ChevronsUpDown, Search, Users, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { ActionResult } from "@/server/action-result";
 import type { GroupSuggestion } from "@/server/groups/project-groups";
 import type { UserSuggestion } from "@/server/members/service";
-
-const inputClass =
-  "h-8 min-w-0 rounded-md border bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 export type PickedGroup = GroupSuggestion;
 /** Where people are added to – a project or a folder: its id, what it is called, and how to search for people and groups for it. */
@@ -115,7 +113,7 @@ export function MemberPicker(props: {
   return (
     <div ref={rootRef} className="relative flex min-w-0 flex-1 basis-56 gap-1">
       {props.group ? (
-        <span className={cn(inputClass, "flex flex-1 items-center gap-1.5 bg-muted/40")}>
+        <span className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-input bg-muted/40 px-2.5 text-sm">
           <Users className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           <span className="min-w-0 flex-1 truncate">Gruppe {props.group.name}</span>
           <button type="button" aria-label="Gruppe abwählen" onClick={() => props.onGroupChange(null)} className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground">
@@ -123,7 +121,7 @@ export function MemberPicker(props: {
           </button>
         </span>
       ) : (
-        <input
+        <Input
           type="text"
           inputMode="email"
           autoComplete="off"
@@ -155,7 +153,7 @@ export function MemberPicker(props: {
               pick(shown[active]);
             }
           }}
-          className={cn(inputClass, "flex-1")}
+          className="flex-1"
         />
       )}
       <Button type="button" size="icon-sm" variant="outline" aria-label="Alle Personen und Gruppen durchsuchen" title="Alle Personen und Gruppen durchsuchen" onClick={() => setDialog(true)}>
@@ -209,14 +207,14 @@ function PickerDialog(props: { scope: PickerScope; open: boolean; onOpenChange: 
         </DialogHeader>
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <input
+          <Input
             type="search"
             autoFocus
             aria-label="Personen und Gruppen suchen"
             placeholder="Suchen…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            className={cn(inputClass, "w-full pl-8")}
+            className="pl-8"
           />
         </div>
         <ul aria-label="Treffer" className="max-h-80 divide-y overflow-y-auto rounded-md border">

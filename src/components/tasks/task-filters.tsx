@@ -2,6 +2,7 @@
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { ExportDialog } from "./export-dialog";
+import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Search, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -53,7 +54,7 @@ export function TaskFilters(props: {
     <div className="flex flex-wrap items-center gap-2">
       <div className="relative w-full sm:w-56">
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-        <input
+        <Input
           type="search"
           aria-label="Suche"
           placeholder="Titel oder Nummer…"
@@ -70,11 +71,13 @@ export function TaskFilters(props: {
               apply({ q: q.trim() || null });
             }
           }}
-          className="h-8 w-full rounded-md border bg-background pr-2 pl-8 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="pl-8"
         />
       </div>
       <FilterSelect id="f-status" label="Status" value={props.filters.statusId} options={props.statuses} onChange={(v) => apply({ status: v || null })} />
-      <FilterSelect id="f-assignee" label="Zuständig" value={props.filters.assigneeId} options={props.members} onChange={(v) => apply({ assignee: v || null })} />
+      {props.members.length > 0 && (
+        <FilterSelect id="f-assignee" label="Zuständig" value={props.filters.assigneeId} options={props.members} onChange={(v) => apply({ assignee: v || null })} />
+      )}
       <FilterSelect
         id="f-priority"
         label="Priorität"
@@ -133,7 +136,7 @@ function FilterSelect(props: { id: string; label: string; value?: string; option
     // Label is a sibling, not a wrapper: a wrapping <label> would add the selected option to the accessible name.
     <div
       className={cn(
-        "flex h-8 items-center gap-1 rounded-md border pl-2 text-xs transition-colors",
+        "flex h-8 items-center gap-1 rounded-lg border pl-2 text-xs transition-colors",
         selected ? "border-primary/40 bg-primary/10 text-foreground" : "text-muted-foreground",
       )}
     >

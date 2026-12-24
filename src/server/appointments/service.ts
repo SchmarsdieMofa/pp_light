@@ -13,6 +13,8 @@ export type AppointmentRow = {
   taskId: string | null; taskPath: string | null; taskTitle: string | null;
   title: string; startsAt: string; endsAt: string; location: string; canEdit: boolean;
   isPersonal: boolean;
+  /** Part of the personal space (task without a project). */
+  inPersonalSpace: boolean;
 };
 
 export async function saveAppointment(db: DB, actor: Actor, raw: AppointmentInput, id?: string) {
@@ -63,7 +65,7 @@ export async function listAppointments(db: DB, actor: Actor, filter: {
 } = {}): Promise<AppointmentRow[]> {
   if (filter.projectId) await requireProjectAccess(db, actor, filter.projectId);
   const rows = await db.select({ appointment: appointments, projectName: projects.name, key: projects.key,
-    role: projectAccess.role, archivedAt: projects.archivedAt, taskPath: tasks.path, taskTitle: tasks.title })
+    role: projectAccess.role, archivedAt: projects.archivedAt, personalOwnerId: projects.personalOwnerId, taskPath: tasks.path, taskTitle: tasks.title })
     .from(appointments)
     .innerJoin(projects, eq(projects.id, appointments.projectId))
     .innerJoin(projectAccess, and(eq(projectAccess.projectId, appointments.projectId), eq(projectAccess.userId, actor.id)))
@@ -78,10 +80,10 @@ export async function listAppointments(db: DB, actor: Actor, filter: {
       filter.mine ? or(eq(appointments.createdBy, actor.id), exists(db.select({ one: sql`1` }).from(taskAssignees)
         .where(and(eq(taskAssignees.taskId, appointments.taskId), eq(taskAssignees.userId, actor.id))))) : undefined,
     )).orderBy(asc(appointments.startsAt), asc(appointments.title));
-  return rows.map(({ appointment, projectName, key, role, archivedAt, taskPath, taskTitle }) => ({
+  return rows.map(({ appointment, projectName, key, role, archivedAt, personalOwnerId, taskPath, taskTitle }) => ({
     id: appointment.id, projectId: appointment.projectId, taskId: appointment.taskId,
     title: appointment.title, location: appointment.location, projectName, key, taskPath, taskTitle,
-    isPersonal: !!appointment.ownerId,
+    isPersonal: !!appointment.ownerId, inPersonalSpace: !!personalOwnerId,
     startsAt: appointment.startsAt.toISOString(), endsAt: appointment.endsAt.toISOString(),
     canEdit: !archivedAt && can(actor, appointment.ownerId ? "project.view" : "task.update", projectCtx(role)),
   }));

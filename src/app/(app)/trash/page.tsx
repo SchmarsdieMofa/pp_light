@@ -10,7 +10,7 @@ export default async function TrashPage() {
   const entries = await listTrash(db(), await requireActor());
   return <div className="mx-auto max-w-4xl space-y-5 p-4 sm:p-6">
     <header className="space-y-1">
-      <h1 className="flex items-center gap-2 text-2xl font-semibold"><Trash2 className="size-5" /> Papierkorb</h1>
+      <h1 className="flex items-center gap-2 text-xl font-semibold"><Trash2 className="size-5" /> Papierkorb</h1>
       <p className="text-sm text-muted-foreground">Gelöschte Aufgaben bleiben 30 Tage erhalten. Hier siehst du aktive Projekte mit Schreibzugriff.</p>
     </header>
     {entries.length === 0 ? <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">Der Papierkorb ist leer.</p> :

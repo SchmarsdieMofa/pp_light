@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { DEFAULT_DISABLED_EMAIL_TYPES } from "@/lib/notification-types";
 import type { DB } from "@/server/db/client";
 import { mailOutbox, notificationPreferences, notifications, projectAccess, users } from "@/server/db/schema";
@@ -40,6 +40,7 @@ export async function sendPendingDigests(db: DB, now = new Date()): Promise<numb
             message: notifications.message,
             projectId: notifications.projectId,
             memberId: projectAccess.userId,
+            readAt: notifications.readAt,
           })
           .from(notifications)
           .leftJoin(
@@ -54,6 +55,8 @@ export async function sendPendingDigests(db: DB, now = new Date()): Promise<numb
         const disabledTypes: readonly string[] = prefs ? prefs.disabledEmailTypes : DEFAULT_DISABLED_EMAIL_TYPES;
         const enabled = pending.filter(
           (notice) =>
+            // Already seen in the app: no mail about it.
+            !notice.readAt &&
             (!notice.projectId || notice.memberId) &&
             !disabledTypes.includes(notice.type),
         );
@@ -86,17 +89,25 @@ export async function sendPendingDigests(db: DB, now = new Date()): Promise<numb
   return sent;
 }
 
-export const OUTBOX_MAX_ATTEMPTS = 5;
+/** Minutes to wait after each failed attempt: a mail server may be down for most of a day before a mail is given up. */
+const OUTBOX_RETRY_MINUTES = [1, 5, 15, 60, 240, 480, 480];
+export const OUTBOX_MAX_ATTEMPTS = OUTBOX_RETRY_MINUTES.length + 1;
 
 export async function sendPendingOutbox(db: DB, now = new Date()): Promise<number> {
   const messages = await db
     .select()
     .from(mailOutbox)
-    .where(and(isNull(mailOutbox.sentAt), isNull(mailOutbox.failedAt), lt(mailOutbox.attempts, OUTBOX_MAX_ATTEMPTS)))
+    .where(and(isNull(mailOutbox.sentAt), isNull(mailOutbox.failedAt), lt(mailOutbox.attempts, OUTBOX_MAX_ATTEMPTS),
+      or(isNull(mailOutbox.nextAttemptAt), lte(mailOutbox.nextAttemptAt, now))))
     .orderBy(asc(mailOutbox.createdAt))
     .limit(100);
   let sent = 0;
   for (const item of messages) {
+    if (item.expiresAt && item.expiresAt <= now) {
+      await db.update(mailOutbox).set({ failedAt: now, lastError: "Link vor dem Versand abgelaufen.", body: "" })
+        .where(and(eq(mailOutbox.id, item.id), isNull(mailOutbox.sentAt)));
+      continue;
+    }
     try {
       await db.transaction(async (tx) => {
         const {
@@ -122,6 +133,7 @@ export async function sendPendingOutbox(db: DB, now = new Date()): Promise<numbe
           attempts,
           lastError: String(err instanceof Error ? err.message : err).slice(0, 500),
           failedAt: attempts >= OUTBOX_MAX_ATTEMPTS ? now : null,
+          nextAttemptAt: attempts >= OUTBOX_MAX_ATTEMPTS ? null : new Date(now.getTime() + OUTBOX_RETRY_MINUTES[attempts - 1] * 60_000),
         })
         .where(eq(mailOutbox.id, item.id));
       console.error(`Mail ${item.id} an ${item.toEmail} fehlgeschlagen (Versuch ${attempts})`, err);

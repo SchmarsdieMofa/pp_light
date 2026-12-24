@@ -38,7 +38,7 @@ export default async function ListPage(props: {
         {can(actor, "task.create", projectCtx(role)) && (
           <QuickAdd projectId={project.id} label="Neue Aufgabe" placeholder="Neue Aufgabe… (Enter)" />
         )}
-        <TaskFilters exportProjectId={project.id} statuses={statuses.filter((s) => !s.isDone)} members={members} labels={labels} phases={phases} filters={filters} grouped={grouped} count={rows.length} />
+        <TaskFilters exportProjectId={project.id} statuses={statuses.filter((s) => !s.isDone)} members={project.personalOwnerId ? [] : members} labels={labels} phases={phases} filters={filters} grouped={grouped} count={rows.length} />
         {rows.length === 0 ? (
           <EmptyState
             title={hasFilters ? "Keine Treffer" : "Noch keine Aufgaben"}

@@ -15,7 +15,7 @@ import type { AppointmentRow } from "@/server/appointments/service";
 type TaskOption = { id: string; path: string; title: string };
 type Props = {
   projectId: string; appointments: AppointmentRow[]; canEdit: boolean;
-  tasks?: TaskOption[]; taskId?: string;
+  tasks?: TaskOption[]; taskId?: string; personal?: boolean;
 };
 
 export function Appointments(props: Props) {
@@ -48,7 +48,7 @@ export function Appointments(props: Props) {
         {props.canEdit && !editing && <Button size="sm" variant="outline" onClick={() => setEditing("new")}>Termin anlegen</Button>}
       </div>
       {editing && <AppointmentForm key={typeof editing === "string" ? editing : editing.id}
-        projectId={props.projectId} tasks={props.tasks ?? []} taskId={props.taskId}
+        projectId={props.projectId} tasks={props.tasks ?? []} taskId={props.taskId} personal={props.personal}
         appointment={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
       {props.appointments.length === 0 && <p className="text-sm text-muted-foreground">Noch keine Termine angelegt.</p>}
       <ul ref={list} className="space-y-2">
@@ -88,7 +88,7 @@ export function Appointments(props: Props) {
   );
 }
 
-function AppointmentForm(props: { projectId: string; taskId?: string; tasks: TaskOption[]; appointment?: AppointmentRow; onClose: () => void }) {
+function AppointmentForm(props: { projectId: string; taskId?: string; personal?: boolean; tasks: TaskOption[]; appointment?: AppointmentRow; onClose: () => void }) {
   const id = useId();
   const [taskId, setTaskId] = useState(props.taskId ?? props.appointment?.taskId ?? "");
   const [pending, startTransition] = useTransition();
@@ -121,7 +121,7 @@ function AppointmentForm(props: { projectId: string; taskId?: string; tasks: Tas
         <div className="space-y-1"><label htmlFor={`${id}-location`} className="text-sm">Ort (optional)</label>
           <Input id={`${id}-location`} name="location" maxLength={500} defaultValue={initial?.location} /></div>
         {!props.taskId && <div className="space-y-1"><label htmlFor={`${id}-task`} className="text-sm">Aufgabe (optional)</label>
-          <Select id={`${id}-task`} value={taskId} onValueChange={setTaskId} options={[{ value: "", label: "Nur Projekt" }, ...props.tasks.map((task) => ({ value: task.id, label: `${task.path} ${task.title}` }))]} /></div>}
+          <Select id={`${id}-task`} value={taskId} onValueChange={setTaskId} options={[{ value: "", label: props.personal ? "Ohne Aufgabe" : "Nur Projekt" }, ...props.tasks.map((task) => ({ value: task.id, label: `${task.path} ${task.title}` }))]} /></div>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="flex gap-2"><Button type="submit" size="sm" disabled={pending}>{pending ? "Speichert…" : "Speichern"}</Button>
           <Button type="button" size="sm" variant="ghost" onClick={props.onClose}>Abbrechen</Button></div>

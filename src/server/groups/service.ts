@@ -1,7 +1,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { DB } from "@/server/db/client";
-import { projectGroups, projects, userGroupMembers, userGroups, users } from "@/server/db/schema";
+import { folderGroups, projectGroups, projects, userGroupMembers, userGroups, users } from "@/server/db/schema";
 import { DomainError, isUniqueViolation } from "@/server/errors";
 import { assertCan, type Actor } from "@/server/permissions";
 import { pruneAssignees } from "@/server/projects/access-cleanup";
@@ -83,10 +83,15 @@ export async function renameGroup(db: DB, actor: Actor, groupId: string, rawName
   }
 }
 
-/** The projects a group is part of. */
+/** The projects a group opens to its people: directly or through a folder. */
 async function linkedProjects(ex: DB | Parameters<Parameters<DB["transaction"]>[0]>[0], groupId: string): Promise<string[]> {
-  const rows = await ex.select({ id: projectGroups.projectId }).from(projectGroups).where(eq(projectGroups.groupId, groupId));
-  return rows.map((row) => row.id);
+  const direct = await ex.select({ id: projectGroups.projectId }).from(projectGroups).where(eq(projectGroups.groupId, groupId));
+  const viaFolder = await ex
+    .select({ id: projects.id })
+    .from(projects)
+    .innerJoin(folderGroups, eq(folderGroups.folderId, projects.folderId))
+    .where(eq(folderGroups.groupId, groupId));
+  return [...new Set([...direct, ...viaFolder].map((row) => row.id))];
 }
 
 /** Deleting a group takes its access away: people who are in a project only through it lose it. */

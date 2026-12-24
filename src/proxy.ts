@@ -39,5 +39,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  // Uploads bypass the proxy: Next buffers bodies for it only up to 10 MB and cuts off the rest, but UPLOAD_MAX_MB allows more.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/tasks/[^/]+/attachments).*)"],
 };

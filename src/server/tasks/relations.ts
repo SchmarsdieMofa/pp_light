@@ -2,7 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { recordActivity, type ActivityAction } from "@/server/activity/service";
 import type { DB, Executor } from "@/server/db/client";
-import { labels, projectAccess, taskAssignees, taskLabels } from "@/server/db/schema";
+import { labels, projectAccess, projects, taskAssignees, taskLabels } from "@/server/db/schema";
 import { DomainError } from "@/server/errors";
 import { assertCan, projectCtx, type Actor } from "@/server/permissions";
 import { loadTaskAccess } from "./access";
@@ -25,8 +25,10 @@ function diffSets(before: string[], after: string[]) {
 export async function setTaskAssignees(db: Executor, actor: Actor, taskId: string, userIds: string[]): Promise<void> {
   const ids = parseIds(userIds, "Ungültige Zuständige.");
   await db.transaction(async (tx) => {
-    const { task, role } = await loadTaskAccess(tx, actor, taskId, { forUpdate: true });
+    const { task, role } = await loadTaskAccess(tx, actor, taskId, { lockProject: true });
     assertCan(actor, "task.update", projectCtx(role));
+    const [{ personalOwnerId }] = await tx.select({ personalOwnerId: projects.personalOwnerId }).from(projects).where(eq(projects.id, task.projectId));
+    if (personalOwnerId && ids[0] !== personalOwnerId) throw new DomainError("VALIDATION", "Persönliche Aufgaben gehören immer dir.");
     if (ids.length > 0) {
       const members = await tx
         .select({ userId: projectAccess.userId })
@@ -46,7 +48,7 @@ export async function setTaskAssignees(db: Executor, actor: Actor, taskId: strin
 export async function setTaskLabels(db: DB, actor: Actor, taskId: string, labelIds: string[]): Promise<void> {
   const ids = parseIds(labelIds, "Ungültige Labels.");
   await db.transaction(async (tx) => {
-    const { task, role } = await loadTaskAccess(tx, actor, taskId, { forUpdate: true });
+    const { task, role } = await loadTaskAccess(tx, actor, taskId, { lockProject: true });
     assertCan(actor, "task.update", projectCtx(role));
     if (ids.length > 0) {
       const found = await tx

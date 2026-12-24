@@ -4,6 +4,7 @@ import { Popover } from "@base-ui/react/popover";
 import { CalendarDays } from "lucide-react";
 import { useState } from "react";
 import { Calendar } from "@/components/ui/calendar";
+import { Input } from "@/components/ui/input";
 import { addDays, formatDate, parseDateInput, todayInZone, weekStart } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
@@ -62,7 +63,7 @@ export function DatePicker({
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <div className={cn("relative", className)}>
-        <input
+        <Input
           id={id}
           aria-label={id ? undefined : label}
           aria-invalid={invalid || undefined}
@@ -85,17 +86,13 @@ export function DatePicker({
               setOpen(true);
             }
           }}
-          className={cn(
-            "h-8 w-full rounded-md border bg-background pr-8 pl-2 text-sm tabular-nums outline-none transition-colors",
-            "placeholder:text-muted-foreground/60 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-            "disabled:opacity-60 aria-invalid:border-destructive aria-invalid:ring-destructive/20",
-          )}
+          className="pr-8 tabular-nums"
         />
         <Popover.Trigger
           disabled={disabled}
           aria-label="Kalender öffnen"
           title={`${label} im Kalender wählen`}
-          className="absolute inset-y-0 right-0 flex w-8 items-center justify-center rounded-r-md text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-60"
+          className="absolute inset-y-0 right-0 flex w-8 items-center justify-center rounded-r-lg text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-60"
         >
           <CalendarDays className="size-4" />
         </Popover.Trigger>

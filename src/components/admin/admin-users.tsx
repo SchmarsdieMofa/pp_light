@@ -3,6 +3,7 @@
 import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { toast } from "sonner";
 import { inviteUserAction, revokeInvitationAction, setUserActiveAction, setUserRoleAction } from "@/app/(app)/settings/users/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -120,7 +121,7 @@ export function AdminUsers({ users, ownId, ownRole }: { users: UserRow[]; ownId:
               aria-pressed={filter === item.value}
               onClick={() => setFilter(item.value)}
               className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm transition-colors",
+                "inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-sm transition-colors",
                 filter === item.value ? "border-primary/40 bg-primary/10 font-medium" : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -174,7 +175,12 @@ export function AdminUsers({ users, ownId, ownRole }: { users: UserRow[]; ownId:
                     />
                   )}
                   {!own && canManage(ownRole, user.role) && (
-                    <Button type="button" size="sm" variant="outline" className={cn("h-8 w-full lg:col-start-2", ownRole === "admin" ? "col-start-2" : "col-start-1")} disabled={busy} onClick={() => act(() => setUserActiveAction(user.id, !user.active))}>
+                    <Button type="button" size="sm" variant="outline" className={cn("h-8 w-full lg:col-start-2", ownRole === "admin" ? "col-start-2" : "col-start-1")} disabled={busy} onClick={() => act(async () => {
+                      const result = await setUserActiveAction(user.id, !user.active);
+                      const left = result.ok ? result.data.withoutOwner : 0;
+                      if (left > 0) toast.warning(`${left === 1 ? "Ein Projekt hat" : `${left} Projekte haben`} jetzt keinen aktiven Owner mehr. Zum Übergeben das Konto noch einmal aktivieren.`, { duration: 15_000 });
+                      return result;
+                    })}>
                       {user.active ? "Deaktivieren" : "Aktivieren"}
                     </Button>
                   )}

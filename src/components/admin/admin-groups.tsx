@@ -11,14 +11,12 @@ import {
 } from "@/app/(app)/settings/groups/actions";
 import { AutosaveInput, ConfirmAction, useRunner } from "@/components/projects/settings-ui";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { initials } from "@/lib/initials";
 import { cn } from "@/lib/utils";
 import type { GroupRow } from "@/server/groups/service";
 import type { UserRow } from "./admin-users";
-
-const inputClass =
-  "h-8 min-w-0 rounded-md border bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 /** Groups on the left, the selected group's people on the right. */
 export function AdminGroups({ groups, users }: { groups: GroupRow[]; users: UserRow[] }) {
@@ -40,13 +38,13 @@ export function AdminGroups({ groups, users }: { groups: GroupRow[]; users: User
             });
           }}
         >
-          <input aria-label="Name der neuen Gruppe" placeholder="Neue Gruppe…" maxLength={80} value={name} onChange={(event) => setName(event.target.value)} className={cn(inputClass, "flex-1")} />
+          <Input aria-label="Name der neuen Gruppe" placeholder="Neue Gruppe…" maxLength={80} value={name} onChange={(event) => setName(event.target.value)} className="flex-1" />
           <Button type="submit" size="icon-sm" variant="outline" disabled={pending || !name.trim()} aria-label="Gruppe anlegen" title="Gruppe anlegen">
             <Plus />
           </Button>
         </form>
         {groups.length === 0 ? (
-          <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">Noch keine Gruppen.</p>
+          <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">Noch keine Gruppen.</p>
         ) : (
           <ul aria-label="Gruppen" className="max-h-60 divide-y overflow-y-auto rounded-lg border md:max-h-none">
             {groups.map((group) => (
@@ -117,7 +115,7 @@ function GroupDetail({ group, users }: { group: GroupRow; users: UserRow[] }) {
         {group.members.length > 6 && (
           <div className="relative w-full sm:w-56">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <input type="search" aria-label={`Personen in ${group.name} suchen`} placeholder="Suchen…" value={query} onChange={(event) => setQuery(event.target.value)} className={cn(inputClass, "w-full pl-8")} />
+            <Input type="search" aria-label={`Personen in ${group.name} suchen`} placeholder="Suchen…" value={query} onChange={(event) => setQuery(event.target.value)} className="pl-8" />
           </div>
         )}
         <p className="ml-auto text-sm text-muted-foreground">{group.members.length} {group.members.length === 1 ? "Person" : "Personen"}</p>
@@ -128,7 +126,7 @@ function GroupDetail({ group, users }: { group: GroupRow; users: UserRow[] }) {
           : "Noch in keinem Projekt. Projekt-Owner fügen die Gruppe in den Projekteinstellungen hinzu."}
       </p>
       {group.members.length === 0 ? (
-        <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Diese Gruppe ist noch leer.</p>
+        <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Diese Gruppe ist noch leer.</p>
       ) : (
         <ul aria-label={`Mitglieder von ${group.name}`} className="divide-y overflow-hidden rounded-lg border">
           {members.length === 0 && <li className="px-3 py-4 text-center text-sm text-muted-foreground">Niemand gefunden.</li>}

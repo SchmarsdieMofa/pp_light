@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getActor } from "@/server/auth/session";
+import { Button } from "@/components/ui/button";
 import { LoginForm } from "./login-form";
 
 export default async function LoginPage() {
@@ -13,7 +14,7 @@ export default async function LoginPage() {
         <LoginForm />
         {process.env.OIDC_ISSUER && process.env.OIDC_CLIENT_ID && process.env.OIDC_CLIENT_SECRET && (
           <form action={async () => { "use server"; const { signIn } = await import("@/auth"); await signIn("oidc", { redirectTo: "/" }); }}>
-            <button type="submit" className="w-full rounded-md border px-4 py-2 text-sm hover:bg-accent">Mit Single Sign-On anmelden</button>
+            <Button type="submit" variant="outline" className="w-full">Mit Single Sign-On anmelden</Button>
           </form>
         )}
         <Link href="/reset" className="block text-sm underline">Passwort vergessen?</Link>

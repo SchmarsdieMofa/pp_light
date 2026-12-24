@@ -20,16 +20,15 @@ export default async function HomePage(props: { searchParams: Promise<Record<str
   const actor = await requireActor();
   const params = normalizeSearchParams(await props.searchParams);
   const today = todayInZone();
-  const [tasks, notifications, projects, capturable, appointments] = await Promise.all([
+  const [tasks, unread, projects, capturable, appointments] = await Promise.all([
     listMyWork(db(), actor),
-    listNotifications(db(), actor, 20),
+    listNotifications(db(), actor, 5, { unreadOnly: true }),
     listProjectsForUser(db(), actor),
     listCapturableProjects(db(), actor),
     listAppointments(db(), actor, { from: today, to: today, mine: true }),
   ]);
   const groups = groupMyWork(tasks, today);
-  const colorOf = projectColors(projects);
-  const unread = notifications.filter((n) => !n.readAt).slice(0, 5);
+  const colorOf = projectColors(projects.map((p) => ({ id: p.id, personal: !!p.personalOwnerId })));
   const firstName = actor.name.split(" ")[0];
   const hour = Number(
     new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: APP_TIME_ZONE })
@@ -94,7 +93,8 @@ export default async function HomePage(props: { searchParams: Promise<Record<str
               <ul className="divide-y text-sm">
                 {unread.map((n) => (
                   <li key={n.id} className="px-4 py-2.5 [overflow-wrap:anywhere]">
-                    {n.taskId ? <Link href={`/?task=${n.taskId}`} scroll={false} className="line-clamp-2 hover:underline">{n.message}</Link> : n.message}
+                    {n.questionId && n.projectId ? <Link href={`/projects/${n.projectId}/questions?frage=${n.questionId}`} className="line-clamp-2 hover:underline">{n.message}</Link>
+                      : n.taskId ? <Link href={`/?task=${n.taskId}`} scroll={false} className="line-clamp-2 hover:underline">{n.message}</Link> : n.message}
                   </li>
                 ))}
               </ul>

@@ -56,7 +56,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <NewFolderButton variant="outline" className="gap-2" />
-          <NewProjectDialog folders={folders} templates={templates} />
+          <NewProjectDialog variant="default" folders={folders} templates={templates} />
         </div>
       </div>
 
@@ -79,7 +79,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
           {query ? `${visible.length} von ${projects.length} Projekten` : `${projects.length} ${projects.length === 1 ? "Projekt" : "Projekte"}`}
         </p>
         {blocks.length === 0 ? (
-          <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+          <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
             {query ? "Keine Projekte passen zu deiner Suche." : "Noch keine Projekte vorhanden. Lege dein erstes Projekt an."}
           </p>
         ) : (
@@ -99,7 +99,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
                   grouped && <h2 className="border-b pb-1 text-sm font-semibold text-muted-foreground">Weitere Projekte</h2>
                 )}
                 {block.items.length === 0 ? (
-                  <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">Noch keine Projekte in diesem Ordner.</p>
+                  <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">Noch keine Projekte in diesem Ordner.</p>
                 ) : (
                   <ul className="space-y-3">
                     {block.items.map((project) => (
@@ -116,7 +116,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
       {archived.length > 0 && (
         <Link href="/projects/archive" className="flex items-center gap-2 rounded-lg border px-4 py-3 text-sm hover:bg-muted/50">
           <Archive className="size-4 text-muted-foreground" aria-hidden />
-          <span className="font-medium">Archiv ({archived.length})</span>
+          <span className="shrink-0 font-medium">Archiv ({archived.length})</span>
           <span className="text-muted-foreground">abgeschlossene und archivierte Projekte</span>
           <ChevronRight className="ml-auto size-4 text-muted-foreground" aria-hidden />
         </Link>

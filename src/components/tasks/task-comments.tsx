@@ -17,7 +17,8 @@ function dateTime(value: string) {
 function CommentRow({ comment, detail }: { comment: Comment; detail: TaskDetail }) {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const own = comment.authorId === detail.viewerId;
+  // Nobody may comment in an archived project; there the own comments are read-only as well.
+  const own = detail.canComment && comment.authorId === detail.viewerId;
   const canDelete = own || detail.canManageProject;
 
   async function remove() {

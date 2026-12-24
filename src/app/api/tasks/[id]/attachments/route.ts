@@ -13,7 +13,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const env = getEnv();
   const maxBytes = env.UPLOAD_MAX_MB * 1024 * 1024;
   // Reject obviously oversized bodies before reading them into memory (multipart adds a little overhead).
-  if (Number(request.headers.get("content-length") ?? 0) > maxBytes + 64 * 1024) {
+  // Without an announced size the limit could not be enforced in time; browsers always send one.
+  const announced = request.headers.get("content-length");
+  if (!announced) return jsonError(411, "Die Dateigröße fehlt in der Anfrage.");
+  if (Number(announced) > maxBytes + 64 * 1024) {
     return jsonError(413, `Die Datei ist zu groß (höchstens ${env.UPLOAD_MAX_MB} MB).`);
   }
   let file: FormDataEntryValue | null;

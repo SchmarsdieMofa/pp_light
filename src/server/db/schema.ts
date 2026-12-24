@@ -45,17 +45,25 @@ export const projects = pgTable("projects", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   description: text("description").notNull().default(""),
-  key: text("key").notNull().unique(),
+  key: text("key").notNull(),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   /** Set when the project was closed through the review (archivedAt is set too); null for a plain archive. */
   completedAt: timestamp("completed_at", { withTimezone: true }),
   closingNote: text("closing_note").notNull().default(""),
   createdBy: uuid("created_by").notNull().references(() => users.id),
   taskCounter: integer("task_counter").notNull().default(0),
+  /** Set for a person's own space ("Persönlich"): tasks without a project. Never shared, archived or put into a folder. */
+  personalOwnerId: uuid("personal_owner_id").references(() => users.id, { onDelete: "cascade" }),
   /** The folder the project lives in (flat, at most one). Its people have access here too – see `project_access`. */
   folderId: uuid("folder_id").references((): AnyPgColumn => projectFolders.id, { onDelete: "set null" }),
   createdAt: createdAt(),
-}, (t) => [index("projects_folder_idx").on(t.folderId)]);
+}, (t) => [
+  index("projects_folder_idx").on(t.folderId),
+  // Every personal space uses the same one-letter key; real projects need at least two letters, so they never clash.
+  uniqueIndex("projects_key_uq").on(t.key).where(sql`${t.personalOwnerId} is null`),
+  uniqueIndex("projects_personal_owner_uq").on(t.personalOwnerId),
+  check("projects_personal_ck", sql`${t.personalOwnerId} is null or (${t.folderId} is null and ${t.archivedAt} is null)`),
+]);
 
 export const projectFolders = pgTable("project_folders", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -168,6 +176,8 @@ export const tasks = pgTable(
     startDate: date("start_date"),
     dueDate: date("due_date"),
     recurrence: text("recurrence", { enum: ["daily", "weekly", "monthly", "yearly"] }),
+    /** Day of the month a series aims for (31 = month end); kept while short months force an earlier date. */
+    recurrenceDay: integer("recurrence_day"),
     position: text("position").notNull(),
     createdBy: uuid("created_by").notNull().references(() => users.id),
     createdAt: createdAt(),
@@ -418,6 +428,10 @@ export const mailOutbox = pgTable("mail_outbox", {
   body: text("body").notNull(),
   sentAt: timestamp("sent_at", { withTimezone: true }),
   attempts: integer("attempts").notNull().default(0),
+  /** Set after a failure: not before this moment. */
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+  /** From then on the link inside is dead: no longer worth sending. */
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
   lastError: text("last_error"),
   failedAt: timestamp("failed_at", { withTimezone: true }),
   createdAt: createdAt(),

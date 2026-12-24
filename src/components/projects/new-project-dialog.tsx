@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { createProjectAction } from "@/app/(app)/projects/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -21,10 +22,11 @@ type FieldErrors = Record<string, string[] | undefined>;
 /** Opens the dialog from elsewhere (welcome tour); only the instance with `listen` reacts. */
 export const NEW_PROJECT_EVENT = "pp:new-project";
 
-export function NewProjectDialog({ listen = false, folders = [], templates = [] }: {
-  listen?: boolean; folders?: { id: string; name: string; role: ProjectRole }[]; templates?: TemplateOption[];
+export function NewProjectDialog({ listen = false, folders = [], templates = [], variant = "ghost" }: {
+  variant?: "ghost" | "default"; listen?: boolean; folders?: { id: string; name: string; role: ProjectRole }[]; templates?: TemplateOption[];
 }) {
   const [templateId, setTemplateId] = useState("");
+  const [templateStart, setTemplateStart] = useState<string | null>(todayInZone);
   const [open, setOpen] = useState(false);
   const [folderId, setFolderId] = useState("");
   // Guests of a folder only look; they cannot put projects into it.
@@ -49,7 +51,7 @@ export function NewProjectDialog({ listen = false, folders = [], templates = [] 
         description: String(form.get("description") ?? ""),
         folderId: folderId || undefined,
         templateId: templateId || undefined,
-        templateStart: templateId ? String(form.get("templateStart") || todayInZone()) : undefined,
+        templateStart: templateId ? templateStart ?? todayInZone() : undefined,
       });
       if (!res.ok) {
         if (res.error.fieldErrors) setErrors(res.error.fieldErrors);
@@ -67,7 +69,7 @@ export function NewProjectDialog({ listen = false, folders = [], templates = [] 
 
   return (
     <>
-      <Button variant="ghost" size="sm" className="justify-start gap-2" onClick={() => setOpen(true)}>
+      <Button variant={variant} size="sm" className="justify-start gap-2" onClick={() => setOpen(true)}>
         <Plus className="size-4" /> Neues Projekt
       </Button>
       <Dialog
@@ -102,7 +104,7 @@ export function NewProjectDialog({ listen = false, folders = [], templates = [] 
             </Field>}
             {templateId && <Field id="template-start" label="Projektstart" errors={errors.templateStart}
               hint="Der früheste Tag der Vorlage fällt auf diesen Tag. Alle Aufgaben beginnen in der ersten offenen Spalte.">
-              <Input type="date" id="template-start" name="templateStart" defaultValue={todayInZone()} min="1900-01-01" max="2999-12-31" />
+              <DatePicker id="template-start" label="Projektstart" value={templateStart} onChange={setTemplateStart} />
             </Field>}
             {fillable.length > 0 && (
               <Field

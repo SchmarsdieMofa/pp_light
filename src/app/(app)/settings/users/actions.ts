@@ -15,7 +15,11 @@ export async function inviteUserAction(input: { email: string; name: string; rol
 
 export async function setUserActiveAction(id: string, active: boolean) {
   const actor = await requireActor();
-  return runAction(async () => { await setUserActive(db(), actor, id, active); revalidatePath("/", "layout"); });
+  return runAction(async () => {
+    const result = await setUserActive(db(), actor, id, active);
+    revalidatePath("/", "layout");
+    return result;
+  });
 }
 
 export async function setUserRoleAction(id: string, role: GlobalRole) {

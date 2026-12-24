@@ -5,6 +5,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Filter, List, LockKeyh
 import { DayView } from "@/components/calendar/day-view";
 import { FeedDialog } from "./feed-dialog";
 import { DatePicker } from "@/components/ui/date-picker";
+import { Input } from "@/components/ui/input";
 import type { AppointmentRow } from "@/server/appointments/service";
 import type { MyWorkTask } from "@/server/my-work/service";
 import Link from "next/link";
@@ -22,7 +23,7 @@ import { cn } from "@/lib/utils";
 import type { CalendarTask } from "@/server/calendar/service";
 
 export type CalendarViewMode = "month" | "week" | "list" | "day";
-type Project = { id: string; name: string; key: string };
+type Project = { id: string; name: string; key: string; personal: boolean };
 
 const MONTH_CHIPS = 3;
 
@@ -130,13 +131,13 @@ export function CalendarView(props: {
         {props.view === "day" && <div><label htmlFor="calendar-day" className="sr-only">Kalendertag wählen</label><DatePicker id="calendar-day" label="Kalendertag wählen" value={props.anchor} onChange={(date) => { if (date) router.push(href({ date })); }} /></div>}
         <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input
+          <Input
             type="search"
             aria-label="Aufgaben und Termine im Kalender suchen"
             placeholder="Aufgaben und Termine suchen…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            className="h-8 w-full rounded-md border bg-background pr-2 pl-8 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="pl-8"
           />
         </div>
         <ProjectFilter
@@ -176,7 +177,7 @@ export function CalendarView(props: {
 }
 
 const navButton =
-  "inline-flex size-8 items-center justify-center rounded-md border bg-background text-foreground transition-colors hover:bg-muted";
+  "inline-flex size-8 items-center justify-center rounded-lg border bg-background text-foreground transition-colors hover:bg-muted";
 
 function shortRange(from: string, to: string): string {
   const sameYear = from.slice(0, 4) === to.slice(0, 4);
@@ -191,7 +192,7 @@ function Toggle({ pressed, href, children }: { pressed: boolean; href: string; c
       role="switch"
       aria-checked={pressed}
       className={cn(
-        "inline-flex h-8 items-center rounded-md border px-3 text-sm transition-colors",
+        "inline-flex h-8 items-center rounded-lg border px-3 text-sm transition-colors",
         pressed ? "border-primary/40 bg-primary/10 font-medium" : "text-muted-foreground hover:text-foreground",
       )}
     >
@@ -240,7 +241,7 @@ function ProjectFilter(props: {
     >
       <summary
         aria-label={`Projekte: ${summary}`}
-        className="inline-flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-md border px-3 text-sm"
+        className="inline-flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg border px-3 text-sm"
       >
         <Filter className="size-3.5 text-muted-foreground" /> {summary}
       </summary>
@@ -466,7 +467,7 @@ function AgendaView(props: { from: string; to: string; tasks: CalendarTask[] } &
   const groups = new Map<string, CalendarTask[]>();
   for (const task of props.tasks) if (task.dueDate >= props.from) groups.set(task.dueDate, [...(groups.get(task.dueDate) ?? []), task]);
   if (props.tasks.length === 0) {
-    return <p className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">Keine Aufgaben oder Termine in diesem Zeitraum.</p>;
+    return <p className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">Keine Aufgaben oder Termine in diesem Zeitraum.</p>;
   }
   return (
     <div className="min-h-0 flex-1 space-y-5 overflow-y-auto">

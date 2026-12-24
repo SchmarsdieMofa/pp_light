@@ -69,7 +69,8 @@ export async function updateComment(db: DB, actor: Actor, commentId: string, raw
 export async function deleteComment(db: DB, actor: Actor, commentId: string): Promise<void> {
   const { comment, role } = await loadComment(db, actor, commentId);
   const isAuthor = comment.authorId === actor.id;
-  if (!isAuthor && !can(actor, "project.update", projectCtx(role))) {
+  // An archived project is read-only, also for the author.
+  if (role === "readonly" || (!isAuthor && !can(actor, "project.update", projectCtx(role)))) {
     throw new DomainError("FORBIDDEN", "Dafür fehlt die Berechtigung.");
   }
   await db.delete(comments).where(eq(comments.id, comment.id));

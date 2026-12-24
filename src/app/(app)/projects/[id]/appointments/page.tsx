@@ -11,8 +11,8 @@ export default async function AppointmentsPage(props: { params: Promise<{ id: st
   const [appointments, tasks] = await Promise.all([
     listAppointments(db(), actor, { projectId: project.id }), listProjectTasks(db(), project.id),
   ]);
-  return <div className="mx-auto w-full max-w-4xl p-4 sm:p-6">
-    <Appointments projectId={project.id} appointments={appointments} tasks={tasks.map(({ id, path, title }) => ({ id, path, title }))}
+  return <div className="mx-auto w-full max-w-4xl">
+    <Appointments projectId={project.id} personal={!!project.personalOwnerId} appointments={appointments} tasks={tasks.map(({ id, path, title }) => ({ id, path, title }))}
       canEdit={can(actor, "task.update", projectCtx(role))} />
   </div>;
 }

@@ -68,6 +68,7 @@ services:
     environment:
       PP_DOMAIN: ${PP_DOMAIN:?PP_DOMAIN in .env setzen}
       PP_TLS: ${PP_TLS:-internal}
+      PP_TRUSTED_PROXIES: ${PP_TRUSTED_PROXIES:-127.0.0.1/32}
       # Internal/own certificates need no outgoing proxy. See README for ACME.
       HTTP_PROXY: ""
       HTTPS_PROXY: ""

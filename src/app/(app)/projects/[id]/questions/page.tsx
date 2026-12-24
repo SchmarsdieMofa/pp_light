@@ -1,5 +1,6 @@
 import { MessageCircleQuestion } from "lucide-react";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { AskQuestionDialog } from "@/components/questions/ask-question-dialog";
 import { QuestionPanel } from "@/components/questions/question-panel";
 import { StatusBadge } from "@/components/questions/question-thread";
@@ -27,6 +28,7 @@ export default async function QuestionsPage(props: {
   const { id } = await props.params;
   const params = normalizeSearchParams(await props.searchParams);
   const { actor, project, role } = await loadProject(id);
+  if (project.personalOwnerId) notFound();
   const [all, members] = await Promise.all([listQuestions(db(), actor, project.id), listMembers(db(), project.id)]);
   const filter = params.status === "resolved" || params.status === "all" ? params.status : "open";
   const shown = filter === "all" ? all : all.filter((question) => question.status === (filter === "open" ? "open" : "resolved"));
@@ -49,7 +51,7 @@ export default async function QuestionsPage(props: {
                 href={buildHref(base, params, { status: item.value === "open" ? null : item.value, frage: null })}
                 aria-current={filter === item.value ? "true" : undefined}
                 className={cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm transition-colors",
+                  "inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-sm transition-colors",
                   filter === item.value ? "border-primary/40 bg-primary/10 font-medium" : "text-muted-foreground hover:text-foreground",
                 )}
               >

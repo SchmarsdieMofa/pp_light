@@ -132,7 +132,7 @@ function FolderBody({ detail, reload, onDeleted }: { detail: FolderDetail; reloa
       <section aria-label="Projekte im Ordner" className="space-y-1.5">
         <h3 className="text-xs font-medium text-muted-foreground">Projekte ({detail.projects.length})</h3>
         {detail.projects.length === 0 ? (
-          <p className="rounded-lg border border-dashed p-3 text-center text-sm text-muted-foreground">
+          <p className="rounded-xl border border-dashed p-3 text-center text-sm text-muted-foreground">
             Noch keine Projekte. Lege ein Projekt im Ordner an oder verschiebe eins in den Projekteinstellungen hierher.
           </p>
         ) : (

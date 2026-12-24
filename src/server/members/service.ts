@@ -6,13 +6,14 @@ import { projectMembers, users } from "@/server/db/schema";
 import { DomainError } from "@/server/errors";
 import { assertCan, projectCtx, type Actor } from "@/server/permissions";
 import { pruneAssignees } from "@/server/projects/access-cleanup";
-import { requireProjectAccess } from "@/server/projects/service";
+import { assertNotPersonal, requireProjectAccess } from "@/server/projects/service";
 import { escapeLike } from "@/server/tasks/queries";
 import { normalizeEmail } from "@/server/users/service";
 
 async function requireManage(db: DB, actor: Actor, projectId: string) {
   const access = await requireProjectAccess(db, actor, projectId);
   assertCan(actor, "project.manageMembers", projectCtx(access.role));
+  assertNotPersonal(access.project);
 }
 
 function parseRole(role: string): ProjectRole {
@@ -35,12 +36,14 @@ async function loadMembership(ex: Executor, projectId: string, userId: string) {
 
 async function assertAnotherOwner(ex: Executor, projectId: string, userId: string) {
   const owners = await ex
-    .select({ userId: projectMembers.userId })
+    .select({ userId: projectMembers.userId, active: users.active })
     .from(projectMembers)
+    .innerJoin(users, eq(users.id, projectMembers.userId))
     .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.role, "owner")))
-    .for("update");
-  if (!owners.some((o) => o.userId !== userId)) {
-    throw new DomainError("VALIDATION", "Ein Projekt braucht mindestens einen Owner.");
+    .for("update", { of: projectMembers });
+  // A deactivated owner cannot act, so they do not count.
+  if (!owners.some((o) => o.active && o.userId !== userId)) {
+    throw new DomainError("VALIDATION", "Ein Projekt braucht mindestens einen aktiven Owner.");
   }
 }
 

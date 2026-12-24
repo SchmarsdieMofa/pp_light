@@ -91,7 +91,7 @@ export function AutosaveInput(props: {
         }
       }}
       className={cn(
-        "h-8 w-full min-w-0 rounded-md border border-transparent bg-transparent px-2 text-sm transition-colors outline-none",
+        "h-8 w-full min-w-0 rounded-lg border border-transparent bg-transparent px-2 text-sm transition-colors outline-none",
         "hover:border-input focus-visible:border-ring focus-visible:bg-background focus-visible:ring-3 focus-visible:ring-ring/50 disabled:hover:border-transparent",
         props.className,
       )}

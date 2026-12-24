@@ -102,24 +102,28 @@ describe("mail delivery isolation", () => {
     vi.mocked(sendMail).mockReset();
   });
 
-  it("keeps sending other mails when one fails and gives up after five attempts", async () => {
+  it("keeps sending other mails when one fails and waits longer after each failure and gives up after eight attempts", async () => {
     await testDb.insert(mailOutbox).values({ toEmail: "bad@example.com", subject: "A", body: sealMailBody("A"), createdAt: new Date("2026-10-01T09:00:00Z") });
     await testDb.insert(mailOutbox).values({ toEmail: "good@example.com", subject: "B", body: sealMailBody("B"), createdAt: new Date("2026-10-01T09:01:00Z") });
     vi.mocked(sendMail).mockImplementation(async (to) => {
       if (to === "bad@example.com") throw new Error("550 mailbox unavailable");
     });
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await sendPendingOutbox(testDb)).toBe(1);
+    let now = Date.now();
+    expect(await sendPendingOutbox(testDb, new Date(now))).toBe(1);
+    // Too early: a short outage must not use up the attempts.
+    await sendPendingOutbox(testDb, new Date(now + 30_000));
+    expect(sendMail).toHaveBeenCalledTimes(2);
     const good = (await testDb.select().from(mailOutbox).where(eq(mailOutbox.toEmail, "good@example.com")))[0];
     expect(good.sentAt).not.toBeNull();
     expect(good.body).toBe("");
-    for (let i = 0; i < 4; i++) await sendPendingOutbox(testDb);
+    for (const minutes of [1, 5, 15, 60, 240, 480, 480]) await sendPendingOutbox(testDb, new Date(now += minutes * 60_000));
     const bad = (await testDb.select().from(mailOutbox).where(eq(mailOutbox.toEmail, "bad@example.com")))[0];
-    expect(bad.attempts).toBe(5);
+    expect(bad.attempts).toBe(8);
     expect(bad.failedAt).not.toBeNull();
     expect(bad.lastError).toContain("550");
     vi.mocked(sendMail).mockClear();
-    await sendPendingOutbox(testDb);
+    await sendPendingOutbox(testDb, new Date(now + 24 * 60 * 60_000));
     expect(sendMail).not.toHaveBeenCalled();
     log.mockRestore();
   });

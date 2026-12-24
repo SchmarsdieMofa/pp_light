@@ -49,7 +49,7 @@ export function TaskAttachments({ detail }: { detail: TaskDetail }) {
       {detail.attachments.map((attachment) => {
         const download = `/api/attachments/${attachment.id}`;
         const image = inlineTypes.has(attachment.mime);
-        const canDelete = attachment.uploadedBy === detail.viewerId || detail.canManageProject;
+        const canDelete = (detail.canComment && attachment.uploadedBy === detail.viewerId) || detail.canManageProject;
         return <li key={attachment.id} className="space-y-2 rounded-md border p-3 text-sm">
           {image && (
             // The protected same-origin route serves only safe raster MIME types inline.

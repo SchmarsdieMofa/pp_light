@@ -14,13 +14,18 @@ test("admin sets the mail address; HTTPS-only stays locked over plain HTTP", asy
   await expect(page.getByText("Bitte eine Adresse wie https://pp.firma.local angeben.")).toBeVisible();
   await expect(address).toHaveValue(before);
 
+  // Reloading while the save is still running may read the old value: wait for its answer.
+  const saved = page.waitForResponse((res) => res.request().method() === "POST");
   await address.fill("https://pp.firma.local/");
   await address.press("Enter");
+  await saved;
   await page.reload();
   await expect(dialog.getByLabel("Adresse")).toHaveValue("https://pp.firma.local");
   // Put it back: invitation tests read links from mails.
+  const restored = page.waitForResponse((res) => res.request().method() === "POST");
   await dialog.getByLabel("Adresse").fill(before);
   await dialog.getByLabel("Adresse").press("Enter");
+  await restored;
   await page.reload();
   await expect(dialog.getByLabel("Adresse")).toHaveValue(before);
 

@@ -72,7 +72,7 @@ export function BackupPanel({ runs }: { runs: BackupRun[] }) {
         </p>
       )}
       {runs.length === 0 ? (
-        <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Noch keine Backups.</p>
+        <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Noch keine Backups.</p>
       ) : (
         <ul aria-label="Letzte Backups" className="divide-y rounded-lg border">
           {runs.map((r) => (

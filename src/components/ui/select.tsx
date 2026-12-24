@@ -31,8 +31,8 @@ type SelectProps = {
 
 const triggerClass = (size: SelectProps["size"]) =>
   cn(
-    "inline-flex w-full min-w-0 items-center justify-between gap-2 rounded-md border bg-background text-left font-normal whitespace-nowrap outline-none transition-colors select-none",
-    "hover:bg-muted/60 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted/60",
+    "inline-flex w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-transparent text-left font-normal whitespace-nowrap outline-none transition-colors select-none",
+    "hover:bg-muted/60 dark:bg-input/30 dark:hover:bg-input/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted/60",
     "disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50",
     size === "sm" ? "h-7 px-2 text-xs" : "h-8 px-2.5 text-sm",
   );

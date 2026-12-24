@@ -10,7 +10,7 @@ import { byPosition, byPath } from "@/server/db/order";
 import { attachments, comments, phases, projectAccess, projects, statuses, taskAssignees, tasks, users } from "@/server/db/schema";
 import { DomainError } from "@/server/errors";
 import { assertCan, can, projectCtx, type Actor } from "@/server/permissions";
-import { requireProjectAccess, type Project } from "./service";
+import { assertNotPersonal, requireProjectAccess, type Project } from "./service";
 
 export const projectDetailsSchema = z.object({
   name: z.string().trim().min(1, "Name fehlt").max(100, "Höchstens 100 Zeichen"),
@@ -30,12 +30,14 @@ async function requireSteering(db: DB, actor: Actor, projectId: string) {
   if (!can(actor, "project.update", projectCtx(access.memberRole))) {
     throw new DomainError("FORBIDDEN", "Nur Owner können das Projekt abschließen, archivieren oder löschen.");
   }
+  assertNotPersonal(access.project);
   return access;
 }
 
 export async function updateProjectDetails(db: DB, actor: Actor, projectId: string, raw: ProjectDetailsInput): Promise<void> {
-  const { role } = await requireProjectAccess(db, actor, projectId);
+  const { project, role } = await requireProjectAccess(db, actor, projectId);
   assertCan(actor, "project.update", projectCtx(role));
+  assertNotPersonal(project);
   const input = projectDetailsSchema.parse(raw);
   await db.update(projects).set(input).where(eq(projects.id, projectId));
 }
@@ -102,8 +104,9 @@ export async function deleteProject(db: DB, actor: Actor, projectId: string, con
 
 export type ProjectReport = {
   project: Project;
-  tasks: { total: number; done: number; open: number; overdue: number; subtasks: number };
+  tasks: { total: number; done: number; open: number; overdue: number; subtasks: number; openSubtasks: number };
   byStatus: { name: string; color: string; isDone: boolean; count: number }[];
+  /** Including open subtasks, which would otherwise be archived unnoticed. */
   openTasks: { id: string; path: string; title: string; dueDate: string | null; statusName: string }[];
   milestones: { name: string; date: string | null; reached: boolean }[];
   members: { id: string; name: string; role: ProjectRole; assigned: number; done: number }[];
@@ -133,7 +136,7 @@ export async function getProjectReport(db: DB, actor: Actor, projectId: string, 
       .select({ id: tasks.id, path: tasks.path, title: tasks.title, dueDate: tasks.dueDate, statusName: statuses.name })
       .from(tasks)
       .innerJoin(statuses, eq(statuses.id, tasks.statusId))
-      .where(and(eq(tasks.projectId, projectId), eq(statuses.isDone, false), sql`${tasks.parentId} is null`))
+      .where(and(eq(tasks.projectId, projectId), eq(statuses.isDone, false)))
       .orderBy(sql`${tasks.dueDate} asc nulls last`, asc(byPath(tasks.path)))
       .limit(50),
     db
@@ -160,7 +163,8 @@ export async function getProjectReport(db: DB, actor: Actor, projectId: string, 
       .orderBy(desc(sql`count(distinct ${tasks.id}) filter (where ${statuses.isDone})`), asc(users.name)),
     db.select({ n: count() }).from(comments).innerJoin(tasks, eq(tasks.id, comments.taskId)).where(eq(tasks.projectId, projectId)),
     db.select({ n: count() }).from(attachments).innerJoin(tasks, eq(tasks.id, attachments.taskId)).where(eq(tasks.projectId, projectId)),
-    db.select({ n: count() }).from(tasks).where(and(eq(tasks.projectId, projectId), isNotNull(tasks.parentId))),
+    db.select({ n: count(), open: sql<number>`count(*) filter (where not ${statuses.isDone})::int` }).from(tasks)
+      .innerJoin(statuses, eq(statuses.id, tasks.statusId)).where(and(eq(tasks.projectId, projectId), isNotNull(tasks.parentId))),
     db.select({ last: sql<string | null>`max(${tasks.dueDate})` }).from(tasks).where(eq(tasks.projectId, projectId)),
   ]);
 
@@ -169,7 +173,7 @@ export async function getProjectReport(db: DB, actor: Actor, projectId: string, 
   const overdue = statusRows.filter((s) => !s.isDone).reduce((sum, s) => sum + s.overdue, 0);
   return {
     project,
-    tasks: { total, done, open: total - done, overdue, subtasks: subtaskRow?.n ?? 0 },
+    tasks: { total, done, open: total - done, overdue, subtasks: subtaskRow?.n ?? 0, openSubtasks: subtaskRow?.open ?? 0 },
     byStatus: statusRows.map(({ name, color, isDone, count }) => ({ name, color, isDone, count })),
     openTasks: openRows,
     milestones: milestoneRows.map((m) => {

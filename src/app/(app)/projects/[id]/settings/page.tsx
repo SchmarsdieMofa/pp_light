@@ -32,14 +32,16 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
   const canManage = can(actor, "project.update", projectCtx(role));
   const canManageMembers = can(actor, "project.manageMembers", projectCtx(role));
   // Lifecycle actions use the unmasked role: an archived project must stay restorable by its owners.
-  const canSteer = can(actor, "project.update", projectCtx(memberRole));
+  const canSteer = !project.personalOwnerId && can(actor, "project.update", projectCtx(memberRole));
+
+  const personal = !!project.personalOwnerId;
 
   const sections = [
-    { id: "allgemein", label: "Allgemein" },
+    ...(personal ? [] : [{ id: "allgemein", label: "Allgemein" }]),
     { id: "spalten", label: "Spalten" },
     { id: "phasen", label: "Phasen" },
     { id: "labels", label: "Labels" },
-    { id: "mitglieder", label: "Mitglieder" },
+    ...(personal ? [] : [{ id: "mitglieder", label: "Mitglieder" }]),
     ...(canSteer ? [{ id: "vorlagen", label: "Vorlagen" }] : []),
     ...(canSteer ? [{ id: "projektstatus", label: "Projektstatus" }] : []),
   ];
@@ -54,10 +56,10 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
         ))}
       </nav>
 
-      <SettingsSection id="allgemein" title="Allgemein" description="Änderungen werden automatisch gespeichert, sobald du ein Feld verlässt.">
+      {!personal && <SettingsSection id="allgemein" title="Allgemein" description="Änderungen werden automatisch gespeichert, sobald du ein Feld verlässt.">
         <ProjectDetails projectId={project.id} name={project.name} description={project.description} projectKey={project.key} canManage={canManage} />
         <ProjectFolderField projectId={project.id} folderId={project.folderId} folders={folders} canManage={canManageMembers} />
-      </SettingsSection>
+      </SettingsSection>}
 
       <SettingsSection id="spalten" title="Board-Spalten" description="Reihenfolge, Name und Farbe der Board-Spalten. „Erledigt“-Spalten zählen Aufgaben als abgeschlossen.">
         <StatusManager projectId={project.id} statuses={columns.map(({ id, name, color, isDone }) => ({ id, name, color, isDone }))} canManage={canManage} />
@@ -71,9 +73,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
         <LabelManager projectId={project.id} labels={labels} canManage={canManage} />
       </SettingsSection>
 
-      <SettingsSection id="mitglieder" title="Mitglieder" description="Wer das Projekt sieht und was er darin tun darf.">
+      {!personal && <SettingsSection id="mitglieder" title="Mitglieder" description="Wer das Projekt sieht und was er darin tun darf.">
         <MemberManager projectId={project.id} members={members} groups={projectGroupList} canManage={canManageMembers} />
-      </SettingsSection>
+      </SettingsSection>}
 
       {canSteer && (
         <>

@@ -178,7 +178,7 @@ test("adds members, assigns them and protects the last owner", async ({ page }) 
   await expect(page.getByRole("list", { name: "Mitglieder" })).toContainText(E2E_MEMBER.name);
 
   await choose(page.getByLabel("Rolle von Ada Admin"), "Mitglied");
-  await expect(page.getByText("Ein Projekt braucht mindestens einen Owner.")).toBeVisible();
+  await expect(page.getByText("Ein Projekt braucht mindestens einen aktiven Owner.")).toBeVisible();
 
   await page.goto(board);
   await addInColumn(page, "Offen", "Team-Aufgabe");

@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 
 type Project = { id: string; name: string; key: string };
 const LAST_PROJECT_KEY = "pp-light:capture-project";
+/** Choice "no project": the task goes to the personal space. */
+const PERSONAL = "personal";
 
 // The last used project is a per-browser convenience; storage may be unavailable (private mode).
 const subscribeNothing = () => () => {};
@@ -21,16 +23,14 @@ function readLastProject(): string | null {
   }
 }
 
-/** Note a task for yourself without leaving the page: project, title, optional due date, Enter. */
+/** Note a task for yourself without leaving the page: personal or in a project, title, optional due date, Enter. */
 export function QuickCapture({ projects, today }: { projects: Project[]; today: string }) {
   const stored = useSyncExternalStore(subscribeNothing, readLastProject, () => null);
   const [picked, setPicked] = useState<string | null>(null);
-  const projectId = [picked, stored].find((id) => id && projects.some((p) => p.id === id)) ?? projects[0]?.id ?? "";
+  const target = [picked, stored].find((id) => id === PERSONAL || projects.some((p) => p.id === id)) ?? PERSONAL;
   const [title, setTitle] = useState("");
   const [due, setDue] = useState<"none" | "today" | "tomorrow">("none");
   const [pending, startTransition] = useTransition();
-
-  if (projects.length === 0) return null;
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -38,16 +38,15 @@ export function QuickCapture({ projects, today }: { projects: Project[]; today: 
     if (!value || pending) return;
     const dueDate = due === "today" ? today : due === "tomorrow" ? addDays(today, 1) : null;
     startTransition(async () => {
-      const res = await createMyTaskAction({ projectId, title: value, dueDate });
+      const res = await createMyTaskAction({ projectId: target === PERSONAL ? null : target, title: value, dueDate });
       if (!res.ok) {
         toast.error(res.error.fieldErrors ? Object.values(res.error.fieldErrors).flat()[0] : res.error.message);
         return;
       }
-      const project = projects.find((p) => p.id === projectId);
-      toast.success(`${project?.key}-${res.data.path} angelegt`);
+      toast.success(`${res.data.key}-${res.data.path} angelegt`);
       setTitle("");
       try {
-        localStorage.setItem(LAST_PROJECT_KEY, projectId);
+        localStorage.setItem(LAST_PROJECT_KEY, target);
       } catch {}
     });
   }
@@ -78,8 +77,8 @@ export function QuickCapture({ projects, today }: { projects: Project[]; today: 
           aria-label="Projekt"
           size="sm"
           className="w-auto max-w-48"
-          value={projectId}
-          options={projects.map((p) => ({ value: p.id, label: p.name }))}
+          value={target}
+          options={[{ value: PERSONAL, label: "Persönlich", description: "Ohne Projekt, nur für dich sichtbar" }, ...projects.map((p) => ({ value: p.id, label: p.name }))]}
           searchPlaceholder="Projekt suchen…"
           onValueChange={setPicked}
         />
@@ -100,7 +99,7 @@ export function QuickCapture({ projects, today }: { projects: Project[]; today: 
             </button>
           ))}
         </div>
-        <span className="ml-auto pr-1 text-xs text-muted-foreground">wird dir zugewiesen</span>
+        <span className="ml-auto pr-1 text-xs text-muted-foreground">{target === PERSONAL ? "nur für dich sichtbar" : "wird dir zugewiesen"}</span>
       </div>
     </form>
   );

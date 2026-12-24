@@ -37,7 +37,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
       <header>
         <p className="text-sm text-muted-foreground">{longDate(today)}</p>
-        <h1 className="text-2xl font-semibold">Mein Dashboard</h1>
+        <h1 className="text-xl font-semibold">Mein Dashboard</h1>
       </header>
       <section aria-label="Meine Aufgaben" className="grid grid-cols-2 overflow-hidden rounded-xl border bg-card sm:grid-cols-4">
         {metrics.map(m => <Link key={m.text} href={m.href}

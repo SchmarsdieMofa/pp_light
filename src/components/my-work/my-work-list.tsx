@@ -71,7 +71,7 @@ export function MyWorkList(props: { tasks: MyWorkTask[]; today: string; colorOf:
         action: {
           label: "Rückgängig",
           onClick: async () => {
-            const undone = await reopenTaskAction(task.id);
+            const undone = await reopenTaskAction(task.id, res.data.previousStatusId);
             if (!undone.ok) toast.error(undone.error.message);
           },
         },
@@ -154,12 +154,12 @@ export function MyWorkList(props: { tasks: MyWorkTask[]; today: string; colorOf:
                     <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: props.colorOf[task.projectId] }} aria-hidden />
                       <span className="truncate">{task.projectName}</span>
-                      <span className="tabular-nums">· {task.key}-{task.path}</span>
-                      <span className="sm:hidden">· {task.dueDate ? dueLabel(task.dueDate, props.today) : "Ohne Termin"}</span>
+                      <span className="shrink-0 whitespace-nowrap tabular-nums">· {task.key}-{task.path}</span>
+                      <span className="shrink-0 whitespace-nowrap sm:hidden">· {task.dueDate ? dueLabel(task.dueDate, props.today) : "Ohne Termin"}</span>
                     </span>
                     {task.labels.length > 0 && <span className="mt-1 flex flex-wrap gap-1">{task.labels.map((l) => <span key={l.id} className="inline-flex items-center gap-1 rounded-full border px-1.5 text-[11px]"><span className="size-1.5 rounded-full" style={{ backgroundColor: l.color }} />{l.name}</span>)}</span>}
                   </Link>
-                  <span className="hidden items-center gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 sm:flex">
+                  <span className="hidden items-center gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 lg:flex">
                     {task.canEdit && actionsFor(task.dueDate).map((action) => (
                       <button
                         key={action.label}

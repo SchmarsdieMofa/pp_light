@@ -2,11 +2,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { DB, Executor } from "@/server/db/client";
-import { authTokens, mailOutbox, projectAccess, userGroupMembers, userGroups, users } from "@/server/db/schema";
+import { authTokens, loginAttempts, mailOutbox, projectAccess, projects, userGroupMembers, userGroups, users } from "@/server/db/schema";
 import { DomainError } from "@/server/errors";
 import type { GlobalRole } from "@/lib/enums";
 import { assertCan, canAssignRole, canManageUser, type Actor } from "@/server/permissions";
 import { hashPassword } from "@/server/auth/password";
+import { emailKey } from "@/server/auth/throttle";
 import { sealMailBody } from "@/server/mail/crypto";
 import { getBaseUrl } from "@/server/settings/service";
 import { normalizeEmail } from "./service";
@@ -35,7 +36,8 @@ export async function listUsers(db: DB, actor: Actor): Promise<UserListRow[]> {
       .where(and(eq(authTokens.kind, "invite"), isNull(authTokens.usedAt), gt(authTokens.expiresAt, new Date()))),
     db.select({ userId: userGroupMembers.userId, name: userGroups.name }).from(userGroupMembers)
       .innerJoin(userGroups, eq(userGroups.id, userGroupMembers.groupId)).orderBy(sql`lower(${userGroups.name})`),
-    db.select({ userId: projectAccess.userId, n: count() }).from(projectAccess).groupBy(projectAccess.userId),
+    db.select({ userId: projectAccess.userId, n: count() }).from(projectAccess)
+      .innerJoin(projects, and(eq(projects.id, projectAccess.projectId), isNull(projects.personalOwnerId))).groupBy(projectAccess.userId),
   ]);
   const invited = new Set(invites.map((row) => row.userId));
   return rows.map((row) => ({
@@ -66,11 +68,18 @@ export async function inviteUser(db: DB, actor: Actor, raw: { email: string; nam
     const [user] = existing ? [existing] : await tx.insert(users).values({ email, name, role: raw.role, active: false }).returning();
     if (existing) await tx.update(users).set({ name, role: raw.role }).where(eq(users.id, user.id));
     await tx.delete(authTokens).where(and(eq(authTokens.userId, user.id), eq(authTokens.kind, "invite")));
-    await tx.insert(authTokens).values({ tokenHash: hashToken(token), userId: user.id, kind: "invite",
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60_000) });
-    await tx.insert(mailOutbox).values({ toEmail: email, subject: "Einladung zu pp_light",
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60_000);
+    await tx.insert(authTokens).values({ tokenHash: hashToken(token), userId: user.id, kind: "invite", expiresAt });
+    await queueLinkMail(tx, { toEmail: email, subject: "Einladung zu pp_light", expiresAt,
       body: sealMailBody(`Hallo ${name},\n\nsetze dein Passwort über diesen Link:\n${baseUrl}/invite/${token}\n\nDer Link ist sieben Tage gültig.`) });
   });
+}
+
+/** A new link kills the previous one, so a mail with the old link that still waits for the mail server is replaced. */
+async function queueLinkMail(tx: Executor, mail: { toEmail: string; subject: string; body: string; expiresAt: Date }): Promise<void> {
+  await tx.delete(mailOutbox).where(and(eq(mailOutbox.toEmail, mail.toEmail), eq(mailOutbox.subject, mail.subject),
+    isNull(mailOutbox.sentAt), isNull(mailOutbox.failedAt)));
+  await tx.insert(mailOutbox).values(mail);
 }
 
 export async function requestPasswordReset(db: DB, rawEmail: string): Promise<void> {
@@ -85,9 +94,9 @@ export async function requestPasswordReset(db: DB, rawEmail: string): Promise<vo
   const baseUrl = await getBaseUrl(db);
   await db.transaction(async (tx) => {
     await tx.delete(authTokens).where(and(eq(authTokens.userId, user.id), eq(authTokens.kind, "reset")));
-    await tx.insert(authTokens).values({ tokenHash: hashToken(token), userId: user.id, kind: "reset",
-      expiresAt: new Date(Date.now() + 60 * 60_000) });
-    await tx.insert(mailOutbox).values({ toEmail: email, subject: "Passwort für pp_light zurücksetzen",
+    const expiresAt = new Date(Date.now() + 60 * 60_000);
+    await tx.insert(authTokens).values({ tokenHash: hashToken(token), userId: user.id, kind: "reset", expiresAt });
+    await queueLinkMail(tx, { toEmail: email, subject: "Passwort für pp_light zurücksetzen", expiresAt,
       body: sealMailBody(`Setze dein Passwort über diesen Link:\n${baseUrl}/reset/${token}\n\nDer Link ist eine Stunde gültig.`) });
   });
 }
@@ -118,8 +127,10 @@ export async function consumeAuthToken(db: DB, rawToken: string, kind: "invite" 
       .update(users)
       .set({ passwordHash, sessionVersion: sql`${users.sessionVersion} + 1`, ...(kind === "invite" ? { active: true } : {}) })
       .where(kind === "invite" ? eq(users.id, token.userId) : and(eq(users.id, token.userId), eq(users.active, true)))
-      .returning({ id: users.id });
+      .returning({ email: users.email });
     if (!updated.length) throw new DomainError("VALIDATION", "Dieser Link ist ungültig oder abgelaufen.");
+    // Whoever proved access to the mailbox must be able to sign in with the new password at once.
+    await tx.delete(loginAttempts).where(eq(loginAttempts.key, emailKey(updated[0].email)));
   });
 }
 
@@ -132,15 +143,29 @@ async function requireManageableUser(ex: Executor, actor: Actor, userId: string)
   if (!canManageUser(actor, target.role)) throw new DomainError("FORBIDDEN", "Dieses Konto darfst du nicht ändern.");
 }
 
-export async function setUserActive(db: DB, actor: Actor, userId: string, active: boolean): Promise<void> {
+/**
+ * Deactivating ends all sessions and calendar feeds for good; they do not come back with a later reactivation.
+ * Returns how many shared projects are left without an active owner, so the actor can have them handed over.
+ */
+export async function setUserActive(db: DB, actor: Actor, userId: string, active: boolean): Promise<{ withoutOwner: number }> {
   assertCan(actor, "users.manage");
   if (actor.id === userId && !active) throw new DomainError("VALIDATION", "Du kannst dein eigenes Konto nicht deaktivieren.");
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     await requireManageableUser(tx, actor, userId);
-    const changed = await tx.update(users).set({ active }).where(eq(users.id, userId)).returning({ id: users.id });
+    const changed = await tx.update(users).set({ active, ...(active ? {} : { sessionVersion: sql`${users.sessionVersion} + 1` }) }).where(eq(users.id, userId)).returning({ id: users.id });
     if (!changed.length) throw new DomainError("NOT_FOUND", "Nutzer nicht gefunden.");
     // Open reset/invite links would otherwise let a deactivated person back in.
-    if (!active) await tx.delete(authTokens).where(eq(authTokens.userId, userId));
+    if (active) return { withoutOwner: 0 };
+    await tx.delete(authTokens).where(eq(authTokens.userId, userId));
+    const owned = await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .innerJoin(projectAccess, and(eq(projectAccess.projectId, projects.id), eq(projectAccess.role, "owner")))
+      .innerJoin(users, eq(users.id, projectAccess.userId))
+      .where(isNull(projects.personalOwnerId))
+      .groupBy(projects.id)
+      .having(sql`bool_or(${users.id} = ${userId}) and not bool_or(${users.active})`);
+    return { withoutOwner: owned.length };
   });
 }
 

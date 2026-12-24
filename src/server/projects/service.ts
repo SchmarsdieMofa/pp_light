@@ -27,6 +27,37 @@ const DEFAULT_STATUSES = [
   { name: "Fertig", color: "#22c55e", isDone: true },
 ] as const;
 
+export const PERSONAL_PROJECT = { name: "Persönlich", key: "P" } as const;
+
+const PERSONAL_STATUSES = DEFAULT_STATUSES.filter((status) => status.name !== "Review");
+
+/** For everything that only makes sense in a project other people can join, or that would take the space away. */
+export function assertNotPersonal(project: Pick<Project, "personalOwnerId">): void {
+  if (project.personalOwnerId) throw new DomainError("VALIDATION", "Das geht im persönlichen Bereich nicht.");
+}
+
+/** The actor's own space for tasks without a project. Created on first use; repeated and concurrent calls find the same one. */
+export async function ensurePersonalProject(db: DB, actor: Actor): Promise<Project> {
+  const own = eq(projects.personalOwnerId, actor.id);
+  const [existing] = await db.select().from(projects).where(own).limit(1);
+  if (existing) return existing;
+  return db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(projects)
+      .values({ ...PERSONAL_PROJECT, personalOwnerId: actor.id, createdBy: actor.id })
+      .onConflictDoNothing()
+      .returning();
+    if (!created) {
+      const [other] = await tx.select().from(projects).where(own).limit(1);
+      return other;
+    }
+    await tx.insert(projectMembers).values({ projectId: created.id, userId: actor.id, role: "owner" });
+    const positions = generateNKeysBetween(null, null, PERSONAL_STATUSES.length);
+    await tx.insert(statuses).values(PERSONAL_STATUSES.map((s, i) => ({ ...s, projectId: created.id, position: positions[i] })));
+    return created;
+  });
+}
+
 export async function createProject(db: DB, actor: Actor, rawInput: CreateProjectInput): Promise<Project> {
   assertCan(actor, "project.create");
   const input = createProjectSchema.parse(rawInput);
@@ -56,19 +87,19 @@ export async function createProject(db: DB, actor: Actor, rawInput: CreateProjec
   }
 }
 
-/** The actor's visible projects, each with the actor's role in it. */
+/** The actor's visible projects, each with the actor's role in it. The personal space comes first. */
 export async function listProjectsForUser(db: DB, actor: Actor): Promise<(Project & { role: ProjectRole })[]> {
   const rows = await db
     .select({ project: projects, role: projectAccess.role })
     .from(projects)
     .innerJoin(projectAccess, eq(projectAccess.projectId, projects.id))
     .where(and(eq(projectAccess.userId, actor.id), isNull(projects.archivedAt)))
-    .orderBy(asc(projects.name));
+    .orderBy(sql`${projects.personalOwnerId} is null`, asc(projects.name));
   return rows.map((r) => ({ ...r.project, role: r.role }));
 }
 
 export async function listProjectOverview(db: DB, actor: Actor, today: string) {
-  const visible = await listProjectsForUser(db, actor);
+  const visible = (await listProjectsForUser(db, actor)).filter((project) => !project.personalOwnerId);
   if (visible.length === 0) return [];
 
   const counts = await db

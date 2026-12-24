@@ -49,6 +49,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     listTemplates(db(), actor),
   ]);
   const pinned = new Set(pinnedIds);
+  const personalId = projects.find((p) => p.personalOwnerId)?.id ?? null;
+  const shared = projects.filter((p) => !p.personalOwnerId);
   // Folders are only named for people who are in them; others see their projects there without a folder
   // (and cannot drag them: a drop would silently pull the project out of the folder they cannot see).
   const folderIds = new Set(folders.map((f) => f.id));
@@ -61,7 +63,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         sidebar={
           <Sidebar
             user={{ name: actor.name, email: actor.email }}
-            projects={projects.map((p) => ({ id: p.id, name: p.name, key: p.key, pinned: pinned.has(p.id), folderId: p.folderId && folderIds.has(p.folderId) ? p.folderId : null, canMove: p.role === "owner" && (!p.folderId || ownedFolderIds.has(p.folderId)) }))}
+            personalId={personalId}
+            projects={shared.map((p) => ({ id: p.id, name: p.name, key: p.key, pinned: pinned.has(p.id), folderId: p.folderId && folderIds.has(p.folderId) ? p.folderId : null, canMove: p.role === "owner" && (!p.folderId || ownedFolderIds.has(p.folderId)) }))}
             folders={folders}
             templates={templates}
             initialUnread={initialUnread}
@@ -75,9 +78,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           data={{ name: actor.name, email: actor.email, ownId: actor.id, ownRole: actor.role, hasPassword: withPassword, cardDensity: prefs.cardDensity, emailDisabled, users, groups, backups, server }}
         />
       </Suspense>
-      <CommandCenter projects={projects.map((p) => ({ id: p.id, name: p.name, key: p.key }))} />
+      <CommandCenter personalId={personalId} projects={shared.map((p) => ({ id: p.id, name: p.name, key: p.key }))} />
       <Suspense>
-        <WelcomeDialog name={actor.name} role={actor.role} onboarded={prefs.onboarded} hasProjects={projects.length > 0} />
+        <WelcomeDialog name={actor.name} role={actor.role} onboarded={prefs.onboarded} hasProjects={shared.length > 0} />
       </Suspense>
     </>
   );

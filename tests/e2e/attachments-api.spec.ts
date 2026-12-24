@@ -34,12 +34,20 @@ test("upload and download attachments with safe headers and access checks", asyn
   expect(pngInline.headers()["content-disposition"]).toMatch(/^inline;/);
   expect(pngInline.headers()["content-type"]).toBe("image/png");
 
+  // Between Next's 10 MB buffer for the proxy and our own limit of 25 MB.
+  const large = await page.request.post(`/api/tasks/${taskId}/attachments`, {
+    multipart: { file: { name: "groß.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(12 * 1024 * 1024, 7) } },
+  });
+  expect(large.status(), await large.text()).toBe(201);
+  const largeId = ((await large.json()) as { id: string }).id;
+  expect((await (await page.request.get(`/api/attachments/${largeId}`)).body()).byteLength).toBe(12 * 1024 * 1024);
+
   expect((await page.request.get("/api/attachments/kaputt")).status()).toBe(404);
 
   const anonymous = await browser.newContext();
-  const anon = await anonymous.request.get(`http://localhost:3100/api/attachments/${id}`);
+  const anon = await anonymous.request.get(`${test.info().project.use.baseURL}/api/attachments/${id}`);
   expect(anon.status()).toBe(401);
-  const anonUpload = await anonymous.request.post(`http://localhost:3100/api/tasks/${taskId}/attachments`, {
+  const anonUpload = await anonymous.request.post(`${test.info().project.use.baseURL}/api/tasks/${taskId}/attachments`, {
     multipart: { file: { name: "x.txt", mimeType: "text/plain", buffer: Buffer.from("x") } },
   });
   expect(anonUpload.status()).toBe(401);

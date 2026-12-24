@@ -28,7 +28,7 @@ test("renames, reviews and completes a project, restores it and finally deletes 
   await expect(page.getByRole("region", { name: "Offene Aufgaben (1)" })).toContainText("Letzter Schritt");
   const form = page.getByRole("form", { name: "Projekt abschließen" });
   await form.getByLabel("Abschlussnotiz (optional)").fill("Ziel erreicht.");
-  await form.getByLabel("Alle als erledigt markieren").check();
+  await form.getByRole("radio", { name: "Alle als erledigt markieren" }).check();
   await form.getByRole("button", { name: "Projekt abschließen" }).click();
   await expect(page.getByRole("heading", { name: "Abschlussbericht" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Abschlussnotiz" })).toContainText("Ziel erreicht.");

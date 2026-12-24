@@ -48,4 +48,26 @@ sh /backup.sh restore "$first"
 [ ! -e /uploads/.extra ]
 [ "$(ls -A /uploads | wc -l)" -eq 2 ]
 [ "$(sql "SELECT count(*) FROM pg_database WHERE datname ~ '^pp_(previous|restore)_'")" = 0 ]
+
+# The daily run also starts when its hour has already passed, and "00" means the same as "0".
+if BACKUP_HOUR=25 sh /backup.sh serve; then exit 1; fi
+rm -rf /backups/* /backups/.last-run
+BACKUP_HOUR=00 sh /backup.sh serve > /tmp/serve.log 2>&1 &
+service=$!
+for i in $(seq 1 30); do [ -s /backups/.last-run ] && break; sleep 1; done
+[ "$(cat /backups/.last-run)" = "$(date +%F)" ] || { cat /tmp/serve.log; exit 1; }
+sleep 11
+[ "$(ls /backups | wc -l)" -eq 1 ]
+kill "$service"
+
+# A failed run waits instead of starting over every ten seconds.
+rm -rf /backups/* /backups/.last-run
+sql "ALTER TABLE sample RENAME TO sample_old"
+mv /uploads /uploads-away
+BACKUP_HOUR=0 sh /backup.sh serve > /tmp/serve.log 2>&1 &
+service=$!
+sleep 13
+kill "$service"
+[ "$(grep -c 'tar:.*uploads' /tmp/serve.log)" -ge 1 ]
+[ "$(grep -c "can't change directory" /tmp/serve.log)" -eq 1 ] || { cat /tmp/serve.log; exit 1; }
 echo "Backup round trip passed"

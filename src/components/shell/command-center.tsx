@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, CalendarDays, FolderKanban, Home, LockKeyhole, MessageCircleQuestion, Search } from "lucide-react";
+import { Bell, CalendarDays, ChartNoAxesColumn, FolderKanban, Home, LockKeyhole, MessageCircleQuestion, Search, Trash2 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -21,11 +21,11 @@ export const OPEN_PALETTE_EVENT = "pp:open-palette";
 
 const ICONS = {
   home: Home, inbox: Bell, project: FolderKanban, task: Search, calendar: CalendarDays,
-  question: MessageCircleQuestion, private: LockKeyhole,
+  question: MessageCircleQuestion, private: LockKeyhole, dashboard: ChartNoAxesColumn, trash: Trash2,
 };
 
 /** Global keyboard shortcuts plus the Strg+K command palette. Mounted once in the app layout. */
-export function CommandCenter({ projects }: { projects: { id: string; key: string; name: string }[] }) {
+export function CommandCenter({ personalId, projects }: { personalId: string | null; projects: { id: string; key: string; name: string }[] }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -48,11 +48,13 @@ export function CommandCenter({ projects }: { projects: { id: string; key: strin
       } else if (shortcut.kind === "help") {
         setHelpOpen(true);
       } else if (shortcut.kind === "view") {
+        // There is nobody to ask in the personal space.
+        if (shortcut.href === `/projects/${personalId}/questions`) return;
         router.push(shortcut.href);
       } else if (shortcut.kind === "newTask") {
         const input = document.querySelector<HTMLInputElement>("[data-quick-add] input");
         if (input) input.focus();
-        else toast.info("Neue Aufgaben legst du im Board oder in der Liste eines Projekts an.");
+        else toast.info("Neue Aufgaben legst du auf der Startseite, im Board oder in der Liste an.");
       }
       event.preventDefault();
     }
@@ -63,7 +65,7 @@ export function CommandCenter({ projects }: { projects: { id: string; key: strin
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener(OPEN_PALETTE_EVENT, openPalette);
     };
-  }, [pathname, searchParams, router, paletteOpen, helpOpen]);
+  }, [pathname, searchParams, router, paletteOpen, helpOpen, personalId]);
 
   return (
     <>
@@ -144,8 +146,9 @@ function PaletteSearch(props: {
 
   const staticItems: Item[] = [
     { id: "home", label: "Meine Arbeit", hint: "Startseite", href: "/", icon: "home" },
-    { id: "dashboard", label: "Dashboard", hint: "Auslastung und Fristen", href: "/dashboard", icon: "calendar" },
-    { id: "trash", label: "Papierkorb", hint: "Aufgaben wiederherstellen", href: "/trash", icon: "task" },
+    { id: "dashboard", label: "Dashboard", hint: "Auslastung und Fristen", href: "/dashboard", icon: "dashboard" },
+    { id: "personal", label: "Persönlich", hint: "Aufgaben ohne Projekt", href: "/personal", icon: "private" },
+    { id: "trash", label: "Papierkorb", hint: "Aufgaben wiederherstellen", href: "/trash", icon: "trash" },
     { id: "projects", label: "Projektübersicht", hint: "Alle Projekte", href: "/projects", icon: "project" },
     { id: "calendar", label: "Kalender", hint: "Termine aller Projekte", href: "/calendar", icon: "calendar" },
     { id: "inbox", label: "Benachrichtigungen", hint: "Inbox", href: "/inbox", icon: "inbox" },

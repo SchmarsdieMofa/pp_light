@@ -15,7 +15,7 @@ export async function TaskPanel({ taskId }: { taskId: string }) {
       <PanelHeader
         taskId={detail?.id}
         reference={detail ? `${detail.key}-${detail.path}` : undefined}
-        project={detail ? { id: detail.projectId, name: detail.projectName } : undefined}
+        project={detail ? { id: detail.projectId, name: detail.projectName, personal: detail.personal } : undefined}
       />
       <ScrollArea className="flex-1" contentClassName="p-4 md:p-6" scrollFade>
         {detail ? <TaskEditor key={detail.id} detail={detail} /> : <p className="text-sm text-muted-foreground">Aufgabe nicht gefunden.</p>}

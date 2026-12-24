@@ -60,7 +60,7 @@ export default async function CalendarPage(props: { searchParams: Promise<Record
         ownTasks={ownTasks}
         feed={feed}
         initialNow={now.getTime()}
-        projects={projects.map((p) => ({ id: p.id, name: p.name, key: p.key }))}
+        projects={projects.map((p) => ({ id: p.id, name: p.name, key: p.key, personal: !!p.personalOwnerId }))}
         selectedProjectIds={projectIds}
         mine={params.mine === "1"}
         includeDone={params.done === "1"}

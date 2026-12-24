@@ -69,9 +69,11 @@ docker compose exec app node scripts/access-mode.mjs         # aktuellen Stand a
 
 Caddy setzt Sicherheits-Header und ersetzt `X-Forwarded-For` und `X-Forwarded-Proto` durch das, was es selbst gesehen hat: Die IP-Sperre beim Login greift, und die App weiß, ob eine Anfrage wirklich über HTTPS kam.
 
+Steht vor dem Server noch ein Proxy oder Load-Balancer, dessen IP oder Netz in `PP_TRUSTED_PROXIES` eintragen (mehrere durch Leerzeichen getrennt) und Caddy mit `docker compose up -d caddy` neu erstellen. Sonst zählen alle Nutzer hinter ihm als eine IP, und 20 Fehlversuche sperren die Anmeldung für alle. Nur eigene Proxys eintragen: Ihren Angaben zu Absender und HTTPS wird geglaubt.
+
 ### Backups
 
-Der Dienst `backup` sichert täglich um `BACKUP_HOUR` Uhr (Standard 2 Uhr, Zeitzone Europe/Berlin) die Datenbank und alle Anhänge nach `./backups/<Datum_Uhrzeit>/` (`db.dump`, `uploads.tar.gz`) und löscht Sicherungen, die älter als `BACKUP_KEEP_DAYS` Tage sind (Standard 14). Ein anderes Ziel, etwa ein Netzlaufwerk, setzt `BACKUP_DIR`.
+Der Dienst `backup` sichert täglich um `BACKUP_HOUR` Uhr (Standard 2 Uhr, Zeitzone Europe/Berlin; war der Server zu der Zeit aus, sobald er wieder läuft) die Datenbank und alle Anhänge nach `./backups/<Datum_Uhrzeit>/` (`db.dump`, `uploads.tar.gz`) und löscht Sicherungen, die älter als `BACKUP_KEEP_DAYS` Tage sind (Standard 14). Ein anderes Ziel, etwa ein Netzlaufwerk, setzt `BACKUP_DIR`.
 
 Admins starten ein Backup auch in der Weboberfläche: Zahnrad → Einstellungen → „Backups“ → „Jetzt sichern“. Dort stehen auch die letzten Läufe mit Status, Größe und gegebenenfalls Fehlermeldung. Der Backup-Dienst holt solche Aufträge alle 10 Sekunden ab; einen Zugriff der App auf Docker gibt es dafür nicht.
 
@@ -102,7 +104,9 @@ Nach der ersten Anmeldung führt eine kurze Einführung durch die wichtigsten Fu
 
 #### Meine Arbeit und Kalender
 
-„Meine Arbeit“ zeigt deine offenen Aufgaben. Du kannst sie nach Projekt, Label, Priorität und Zeitraum filtern, durchsuchen und in eine persönliche Reihenfolge bringen. Die Reihenfolge auf dem Board bleibt dabei gleich. In Projekten mit Schreibzugriff kannst du Aufgaben abschließen, über „Rückgängig“ wieder öffnen und die Fälligkeit ändern. Die Schnelleingabe legt eine Aufgabe in der ersten offenen Spalte an und weist sie dir zu.
+„Meine Arbeit“ zeigt deine offenen Aufgaben. Du kannst sie nach Projekt, Label, Priorität und Zeitraum filtern, durchsuchen und in eine persönliche Reihenfolge bringen. Die Reihenfolge auf dem Board bleibt dabei gleich. In Projekten mit Schreibzugriff kannst du Aufgaben abschließen, über „Rückgängig“ wieder öffnen und die Fälligkeit ändern. Die Schnelleingabe legt eine Aufgabe in der ersten offenen Spalte an und weist sie dir zu. Links daneben wählst du, wohin sie gehört: „Persönlich“ (ohne Projekt) oder eines deiner Projekte. Die letzte Auswahl bleibt eingestellt.
+
+**Persönlich** in der Seitenleiste ist dein eigener Bereich für Aufgaben ohne Projekt, mit Nummern wie `P-12`. Nur du siehst ihn, auch Admins nicht. Board, Gantt, Liste, Termine, Unteraufgaben, Labels, Phasen und Wiederholungen funktionieren wie in einem Projekt. Aufgaben dort sind immer dir zugewiesen. Der Bereich lässt sich nicht teilen, archivieren oder löschen und entsteht bei der ersten Nutzung.
 
 Der Kalender unter `/calendar` zeigt Aufgaben und Termine als Tag, Woche, Monat oder Liste. Ziehe eine Aufgabe auf einen anderen Tag, um ihre Fälligkeit zu ändern. Datumsfelder nehmen Eingaben wie `15.1.` an. Die Liste ab heute enthält zusätzlich überfällige offene Aufgaben.
 
@@ -112,7 +116,7 @@ In der Tagesansicht oder über das Uhrensymbol bei einer eigenen Aufgabe kannst 
 
 Das **Dashboard** unter `/dashboard` zeigt dir deine offenen Aufgaben je Projekt und die nächsten Fristen. Die Kennzahlen öffnen jeweils die passende Liste. Die Balken für die nächsten sieben Tage zeigen die durch eigene Termine und Zeitblöcke belegte Zeit. Überschneidungen zählen nur einmal. Über einen Tag gelangst du zur Tagesansicht.
 
-Im Aufgabenfenster kannst du unter **Wiederholt** einen täglichen, wöchentlichen, monatlichen oder jährlichen Rhythmus wählen. Wenn du die Aufgabe erledigst, entsteht genau eine neue offene Aufgabe. Der nächste Termin folgt der bisherigen Fälligkeit. War kein Datum gesetzt, beginnt die Berechnung beim Abschluss oder einem späteren Startdatum. Die App überspringt verstrichene Termine. Ein Monatsende bleibt ein Monatsende.
+Im Aufgabenfenster kannst du unter **Wiederholt** einen täglichen, wöchentlichen, monatlichen oder jährlichen Rhythmus wählen. Wenn du die Aufgabe erledigst, entsteht genau eine neue offene Aufgabe. Der nächste Termin folgt der bisherigen Fälligkeit. War kein Datum gesetzt, beginnt die Berechnung beim Abschluss oder einem späteren Startdatum. Die App überspringt verstrichene Termine. Ein Monatsende bleibt ein Monatsende, und eine Serie am 30. kehrt nach dem Februar zum 30. zurück.
 
 Die Folgeaufgabe übernimmt Beschreibung, Dauer, Zuständige, Priorität, Phase, Labels und eine zurückgesetzte Checkliste. Unteraufgaben, Anhänge, Kommentare, Termine und Abhängigkeiten werden nicht kopiert. Bei einer wiederkehrenden Unteraufgabe entsteht die Folgeaufgabe unter derselben übergeordneten Aufgabe. Die Wiederholung wandert auf die Folgeaufgabe. Dort beendest du sie mit „Nie“. Das Wiederöffnen des Vorgängers lässt die Folgeaufgabe bestehen. Beim Abschluss des gesamten Projekts werden keine Folgeaufgaben angelegt.
 
@@ -132,7 +136,7 @@ In der **Projektliste → Export** lädst du wahlweise die aktuelle gefilterte L
 
 Unter **Kalender → iCal-Abo** erzeugst du einen persönlichen Link. Kopiere ihn direkt nach dem Erstellen und füge ihn in deiner Kalender-App als Kalenderabonnement per URL ein. Die App zeigt den Link nur einmal an. Wer ihn kennt, kann alle enthaltenen Einträge ohne Anmeldung lesen. Verwende HTTPS und schütze die URL auch in Zugriffsprotokollen.
 
-Das Abo enthält die gemeinsamen Termine deiner aktiven Projekte sowie deine offenen Aufgaben mit Fälligkeit als ganztägige Einträge. Eigene private Zeitblöcke sind optional. Jeder Abruf prüft Kontostatus, Sitzungsversion und aktuelle Projektzugriffe. „Link ersetzen“ und „Link widerrufen“ sperren die bisherige Adresse. Wann bereits geladene Einträge aktualisiert werden, bestimmt die Kalender-App.
+Das Abo enthält die gemeinsamen Termine deiner aktiven Projekte sowie deine offenen Aufgaben mit Fälligkeit als ganztägige Einträge. Persönliche Aufgaben und private Zeitblöcke sind optional und nur auf Wunsch enthalten. Jeder Abruf prüft Kontostatus, Sitzungsversion und aktuelle Projektzugriffe. „Link ersetzen“ und „Link widerrufen“ sperren die bisherige Adresse. Wann bereits geladene Einträge aktualisiert werden, bestimmt die Kalender-App.
 
 #### Suche und Tastenkürzel
 
@@ -153,15 +157,15 @@ Projekteinstellungen speichern Änderungen beim Verlassen eines Feldes. Owner k�
 
 Die Inbox ist unter `/inbox`. Das Zahnrad in der Seitenleiste öffnet die Einstellungen für Profil, Passwort, Darstellung und Benachrichtigungen. Mitglieder arbeiten in Projekten. Manager können Mitglieder einladen, deren Konten deaktivieren und aktivieren und Gruppen pflegen. Rollenvergabe, Änderungen an Admin- und Managerkonten, Backups und Servereinstellungen bleiben Admins vorbehalten.
 
-Beim Hinzufügen von Mitgliedern schlägt das Feld Personen beim Tippen vor. Der Knopf daneben öffnet eine größere Suche. Gruppen können als Mitglied oder Gast aufgenommen werden. Wer später in die Gruppe kommt, erhält sofort Zugang. Wer den Zugang verliert, verliert auch seine Zuweisungen. Bei mehreren Zugangswegen zählt die höchste Rolle. Auch Admins und Manager sehen Projekte nur als Mitglied.
+Beim Hinzufügen von Mitgliedern schlägt das Feld Personen beim Tippen vor. Der Knopf daneben öffnet eine größere Suche. Gruppen können als Mitglied oder Gast aufgenommen werden. Wer später in die Gruppe kommt, erhält sofort Zugang. Wer den Zugang verliert, verliert auch seine Zuweisungen. Bei mehreren Zugangswegen zählt die höchste Rolle. Auch Admins und Manager sehen Projekte nur als Mitglied. Da beide Gruppen pflegen, können sie sich allerdings selbst in eine Gruppe aufnehmen und erhalten so Zugang zu deren Projekten.
 
 ### Mail, SSO und Anmeldeschutz
 
-Der separate `worker`-Container versendet Einladungen, Passwort-Reset-Links und Benachrichtigungs-Digests über den SMTP-Server aus `.env`. Eine Mail, die fünfmal nicht zugestellt werden kann, wird aufgegeben (`mail_outbox.failed_at`, Fehler in `last_error`), ohne andere Mails aufzuhalten.
+Der separate `worker`-Container versendet Einladungen, Passwort-Reset-Links und Benachrichtigungs-Digests über den SMTP-Server aus `.env`. Schlägt eine Zustellung fehl, wartet der Worker vor jedem weiteren Versuch länger (1 Minute bis 8 Stunden). Mails, deren Link inzwischen abgelaufen oder durch einen neueren ersetzt ist, gehen nicht mehr raus. Nach acht Versuchen, also knapp einem Tag, wird die Mail aufgegeben (`mail_outbox.failed_at`, Fehler in `last_error`), ohne andere Mails aufzuhalten. Benachrichtigungen, die schon in der App gelesen wurden, kommen nicht mehr per Mail.
 
 SMTP-Zugang in `.env` setzen: `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` und bei Bedarf `SMTP_USER`, `SMTP_PASSWORD`. Mailpit gehört nur in die Entwicklung (`docker-compose.dev.yml`): Es zeigt Reset- und Einladungslinks ohne Anmeldung an und darf nie öffentlich erreichbar sein. Optionales SSO benötigt `OIDC_ISSUER`, `OIDC_CLIENT_ID` und `OIDC_CLIENT_SECRET`. Die Redirect-URI beim Provider lautet `<Adresse>/api/auth/callback/oidc`, mit der Adresse, unter der Nutzer pp_light öffnen (z. B. `https://pp.firma.local`). Mit `OIDC_ALLOWED_DOMAINS=firma.de,partner.de` dürfen verifizierte Adressen dieser Domains ein neues Konto erhalten; sonst braucht ein neues Konto eine Einladung. Konten werden nur über eine vom Provider bestätigte E-Mail-Adresse verknüpft (`email_verified`). Microsoft Entra ID sendet dieses Feld nicht; dort `OIDC_TRUST_EMAIL=true` setzen, aber nur für einen eigenen Tenant als Issuer (nicht `common`), denn dann vertraut pp_light jeder Adresse, die dieser Issuer meldet.
 
-Anmeldeschutz: Nach fünf falschen Passwörtern ist ein Konto 15 Minuten gesperrt, nach 20 Fehlversuchen von derselben IP diese IP. Ein Passwort-Reset beendet alle bestehenden Sitzungen; deaktivierte Konten verlieren offene Einladungs- und Reset-Links.
+Anmeldeschutz: Nach fünf falschen Passwörtern ist ein Konto 15 Minuten gesperrt, nach 20 Fehlversuchen von derselben IP diese IP. Gezählt wird 15 Minuten lang ab dem ersten Fehlversuch. Ein Passwort-Reset hebt die Kontosperre auf und beendet alle bestehenden Sitzungen. Deaktivierte Konten verlieren ihre Sitzungen, Kalender-Abos sowie offene Einladungs- und Reset-Links endgültig.
 
 ### SMTP-Verschlüsselung und Diagnose
 
@@ -241,7 +245,7 @@ npm run dev                                       # http://localhost:3000
 docker compose -f docker-compose.dev.yml up -d --build worker  # Mail, Erinnerungen und Papierkorb
 ```
 
-Die Migration `0022_planning_tools` ergänzt Wiederholungen, Papierkorb, Vorlagen und Kalender-Abos. Beim Start des Docker-App-Containers werden ausstehende Migrationen automatisch eingespielt. Bei lokaler Ausführung nach dem Update `npm run db:migrate` ausführen. App und Worker benötigen denselben Upload-Ordner. In der Entwicklungsumgebung verwendet der Docker-Worker dafür `./data/uploads`. Bei einem abweichenden lokalen `UPLOAD_DIR` die Bind-Mount-Quelle in `docker-compose.dev.yml` entsprechend anpassen.
+Die Migration `0022_planning_tools` ergänzt Wiederholungen, Papierkorb, Vorlagen und Kalender-Abos. `0023_personal_project` ergänzt den persönlichen Bereich, `0024_reliability` den Abstand zwischen Mail-Versuchen und den Tag von Monatsserien; sie entfernt außerdem Zuweisungen von Personen, die keinen Zugang mehr haben. `0025_mail_expiry` ergänzt das Ablaufdatum von Mails mit Einmal-Links. Beim Start des Docker-App-Containers werden ausstehende Migrationen automatisch eingespielt. Bei lokaler Ausführung nach dem Update `npm run db:migrate` ausführen. App und Worker benötigen denselben Upload-Ordner. In der Entwicklungsumgebung verwendet der Docker-Worker dafür `./data/uploads`. Bei einem abweichenden lokalen `UPLOAD_DIR` die Bind-Mount-Quelle in `docker-compose.dev.yml` entsprechend anpassen.
 
 Für eine lokale Vorschau mit vier Beispielaufgaben:
 

@@ -4,6 +4,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRef } from "react";
 import { AdminGroups } from "@/components/admin/admin-groups";
 import { AdminUsers, type UserRow } from "@/components/admin/admin-users";
 import { DensityToggle } from "@/components/board/density-toggle";
@@ -63,6 +64,7 @@ export function SettingsOverlay({ data }: { data: SettingsData }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const hrefFor = useSettingsHref();
+  const activeTab = useRef<HTMLAnchorElement>(null);
   const requested = searchParams.get(SETTINGS_PARAM);
   const tab =
     requested === "benachrichtigungen"
@@ -120,6 +122,8 @@ export function SettingsOverlay({ data }: { data: SettingsData }) {
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/40 supports-backdrop-filter:backdrop-blur-[2px]" />
         <Dialog.Popup
           aria-label="Einstellungen"
+          // Focus starts on the open tab, not always on the first one.
+          initialFocus={tabs.length > 1 ? activeTab : undefined}
           className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-background outline-none md:inset-x-0 md:top-[4svh] md:bottom-auto md:mx-auto md:h-[92svh] md:w-[min(64rem,calc(100%-3rem))] md:rounded-xl md:border md:shadow-2xl"
         >
           <header className="flex items-center gap-2 border-b px-5 pt-4">
@@ -130,6 +134,7 @@ export function SettingsOverlay({ data }: { data: SettingsData }) {
                   {tabs.map((t) => (
                     <Link
                       key={t.value}
+                      ref={tab === t.value ? activeTab : undefined}
                       href={hrefFor(t.value)}
                       replace
                       scroll={false}

@@ -51,8 +51,9 @@ describe("project lifecycle", () => {
     const { ada, p } = await setup();
     await createPhase(testDb, ada, p.project.id, { name: "Go-live", startDate: "2026-09-15", endDate: "2026-09-15", isMilestone: true });
     const report = await getProjectReport(testDb, ada, p.project.id, "2026-10-02");
-    expect(report.tasks).toEqual({ total: 3, done: 1, open: 2, overdue: 1, subtasks: 1 });
-    expect(report.openTasks.map((t) => t.title)).toEqual(["Zu spät", "Offen"]);
+    expect(report.tasks).toEqual({ total: 3, done: 1, open: 2, overdue: 1, subtasks: 1, openSubtasks: 1 });
+    // Figures count main tasks; the list also shows open subtasks, so nothing is archived unnoticed.
+    expect(report.openTasks.map((t) => t.title)).toEqual(["Zu spät", "Offen", "Teil"]);
     expect(report.milestones).toEqual([{ name: "Go-live", date: "2026-09-15", reached: true }]);
     expect(report.members.find((m) => m.name === "mia")).toMatchObject({ assigned: 2, done: 1 });
   });

@@ -8,11 +8,16 @@ import { byPosition } from "@/server/db/order";
 import { projects, statuses, tasks } from "@/server/db/schema";
 import { DomainError } from "@/server/errors";
 import { assertCan, projectCtx, type Actor } from "@/server/permissions";
-import { listStatuses, requireProjectAccess, type Status } from "@/server/projects/service";
+import { requireProjectAccess, type Status } from "@/server/projects/service";
 
 async function requireManage(db: DB, actor: Actor, projectId: string) {
   const access = await requireProjectAccess(db, actor, projectId);
   assertCan(actor, "project.update", projectCtx(access.role));
+}
+
+/** Changes to a project's columns happen one after another; read positions and names only after this. */
+async function lockColumns(tx: Executor, projectId: string) {
+  await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).for("update");
 }
 
 async function loadStatus(db: Executor, statusId: string): Promise<Status> {
@@ -41,18 +46,21 @@ async function assertUniqueName(ex: Executor, projectId: string, name: string, e
 export async function createStatus(db: DB, actor: Actor, projectId: string, raw: StatusInput): Promise<Status> {
   const input = statusSchema.parse(raw);
   await requireManage(db, actor, projectId);
-  await assertUniqueName(db, projectId, input.name);
-  const [last] = await db
-    .select({ position: statuses.position })
-    .from(statuses)
-    .where(eq(statuses.projectId, projectId))
-    .orderBy(desc(byPosition(statuses.position)))
-    .limit(1);
-  const [status] = await db
-    .insert(statuses)
-    .values({ projectId, ...input, position: generateKeyBetween(last?.position ?? null, null) })
-    .returning();
-  return status;
+  return db.transaction(async (tx) => {
+    await lockColumns(tx, projectId);
+    await assertUniqueName(tx, projectId, input.name);
+    const [last] = await tx
+      .select({ position: statuses.position })
+      .from(statuses)
+      .where(eq(statuses.projectId, projectId))
+      .orderBy(desc(byPosition(statuses.position)))
+      .limit(1);
+    const [status] = await tx
+      .insert(statuses)
+      .values({ projectId, ...input, position: generateKeyBetween(last?.position ?? null, null) })
+      .returning();
+    return status;
+  });
 }
 
 export async function updateStatus(db: DB, actor: Actor, statusId: string, raw: StatusInput): Promise<void> {
@@ -80,13 +88,14 @@ export async function updateStatus(db: DB, actor: Actor, statusId: string, raw: 
 export async function moveStatus(db: DB, actor: Actor, statusId: string, direction: "left" | "right"): Promise<void> {
   const status = await loadStatus(db, statusId);
   await requireManage(db, actor, status.projectId);
-  const all = await listStatuses(db, status.projectId);
-  const index = all.findIndex((s) => s.id === status.id);
-  const neighbour = all[direction === "left" ? index - 1 : index + 1];
-  if (!neighbour) return;
   await db.transaction(async (tx) => {
+    await lockColumns(tx, status.projectId);
+    const all = await tx.select().from(statuses).where(eq(statuses.projectId, status.projectId)).orderBy(byPosition(statuses.position));
+    const index = all.findIndex((s) => s.id === status.id);
+    const neighbour = all[direction === "left" ? index - 1 : index + 1];
+    if (index < 0 || !neighbour) return;
     await tx.update(statuses).set({ position: neighbour.position }).where(eq(statuses.id, status.id));
-    await tx.update(statuses).set({ position: status.position }).where(eq(statuses.id, neighbour.id));
+    await tx.update(statuses).set({ position: all[index].position }).where(eq(statuses.id, neighbour.id));
   });
 }
 

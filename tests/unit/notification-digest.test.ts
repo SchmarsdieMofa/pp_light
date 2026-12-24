@@ -60,7 +60,7 @@ describe("mail delivery", () => {
     expect(await sendPendingOutbox(testDb)).toBe(0);
     log.mockRestore();
     expect((await testDb.select().from(mailOutbox))[0].sentAt).toBeNull();
-    expect(await sendPendingOutbox(testDb)).toBe(1);
+    expect(await sendPendingOutbox(testDb, new Date(Date.now() + 2 * 60_000))).toBe(1);
     expect((await testDb.select().from(mailOutbox))[0].sentAt).not.toBeNull();
   });
 });

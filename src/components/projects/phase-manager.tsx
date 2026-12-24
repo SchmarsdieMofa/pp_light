@@ -5,6 +5,7 @@ import { ChevronDown, ChevronUp, Diamond, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { createPhaseAction, deletePhaseAction, movePhaseAction, updatePhaseAction } from "@/app/(app)/projects/actions";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { DatePicker } from "@/components/ui/date-picker";
 import { formatDate } from "@/lib/dates";
 import type { PhaseInput } from "@/lib/schemas/phase";
@@ -43,13 +44,13 @@ export function PhaseManager(props: { projectId: string; phases: Phase[]; canMan
             });
           }}
         >
-          <input
+          <Input
             aria-label="Name der neuen Phase"
             placeholder={milestone ? "Neuer Meilenstein, z. B. „Go-live“" : "Neue Phase, z. B. „Planung“"}
             value={name}
             maxLength={80}
             onChange={(event) => setName(event.target.value)}
-            className="h-8 min-w-0 flex-1 basis-48 rounded-md border bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="flex-1 basis-48"
           />
           <DatePicker label="Start der neuen Phase" value={start} onChange={setStart} className="w-36" />
           {!milestone && <DatePicker label="Ende der neuen Phase" value={end} onChange={setEnd} className="w-36" />}

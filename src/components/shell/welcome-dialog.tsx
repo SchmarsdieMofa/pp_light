@@ -32,7 +32,8 @@ function steps(firstName: string, role: GlobalRole): Step[] {
       title: "Meine Arbeit",
       text: (
         <>
-          Die Startseite zeigt deine Aufgaben nach Fälligkeit. Mit <Kbd>C</Kbd> erfasst du eine neue Aufgabe.
+          Die Startseite zeigt deine Aufgaben nach Fälligkeit. Mit <Kbd>C</Kbd> erfasst du eine neue Aufgabe: in einem Projekt
+          oder unter „Persönlich“, wo nur du sie siehst.
           Im Dashboard siehst du die nächsten sieben Tage. Gelöschte Aufgaben bleiben 30 Tage im Papierkorb.
         </>
       ),

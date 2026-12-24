@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { GLOBAL_ROLES, type GlobalRole } from "@/lib/enums";
 import { hashPassword, verifyPassword } from "@/server/auth/password";
-import { LOGIN_LIMITS, clearFailures, emailKey, lockedFor, recordFailure } from "@/server/auth/throttle";
+import { LOGIN_LIMITS, clearFailures, emailKey, recordFailure } from "@/server/auth/throttle";
 import type { DB } from "@/server/db/client";
 import { authTokens, users } from "@/server/db/schema";
 import { DomainError } from "@/server/errors";
@@ -29,13 +29,13 @@ export async function changeOwnPassword(db: DB, actor: Actor, current: string, n
   if (next.length < 12) throw new DomainError("VALIDATION", "Das neue Passwort braucht mindestens zwölf Zeichen.");
   if (next.length > 200) throw new DomainError("VALIDATION", "Das neue Passwort ist zu lang.");
   const key = emailKey(actor.email);
-  if (await lockedFor(db, [key], now)) {
-    throw new DomainError("FORBIDDEN", "Zu viele Fehlversuche – bitte später erneut versuchen.");
-  }
   const [user] = await db.select({ hash: users.passwordHash }).from(users).where(eq(users.id, actor.id));
   if (!user?.hash) throw new DomainError("VALIDATION", "Dein Konto meldet sich über Single Sign-on an und hat kein Passwort.");
+  // Counted before the slow check, like a login: parallel guesses must not slip past the lock.
+  if (!(await recordFailure(db, key, LOGIN_LIMITS.email, now))) {
+    throw new DomainError("FORBIDDEN", "Zu viele Fehlversuche – bitte später erneut versuchen.");
+  }
   if (!(await verifyPassword(user.hash, current))) {
-    await recordFailure(db, key, LOGIN_LIMITS.email, now);
     throw new DomainError("VALIDATION", "Das aktuelle Passwort stimmt nicht.");
   }
   await clearFailures(db, key);

@@ -6,7 +6,7 @@ import { projectGroups, userGroupMembers, userGroups, users } from "@/server/db/
 import { DomainError } from "@/server/errors";
 import { assertCan, projectCtx, type Actor } from "@/server/permissions";
 import { pruneAssignees } from "@/server/projects/access-cleanup";
-import { requireProjectAccess } from "@/server/projects/service";
+import { assertNotPersonal, requireProjectAccess } from "@/server/projects/service";
 import { escapeLike } from "@/server/tasks/queries";
 
 const NO_ID = "00000000-0000-0000-0000-000000000000";
@@ -31,6 +31,7 @@ async function requireGroup(db: DB, groupId: string) {
 async function requireProjectOwner(db: DB, actor: Actor, projectId: string) {
   const access = await requireProjectAccess(db, actor, projectId);
   assertCan(actor, "project.manageMembers", projectCtx(access.role));
+  assertNotPersonal(access.project);
 }
 
 /** Groups never grant ownership: whoever edits a group (a manager, say) must not be able to make owners that way. */

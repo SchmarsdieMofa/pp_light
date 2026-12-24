@@ -8,6 +8,10 @@
 set -eu
 BACKUP_HOUR="${BACKUP_HOUR:-2}"
 BACKUP_KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
+case "$BACKUP_HOUR" in
+  [0-9] | [01][0-9] | 2[0-3]) ;;
+  *) echo "BACKUP_HOUR muss eine Stunde von 0 bis 23 sein, ist aber: $BACKUP_HOUR" >&2; exit 1 ;;
+esac
 export PGHOST=postgres PGUSER="$POSTGRES_USER" PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$POSTGRES_DB"
 
 # SQL against the app database; prints the result, stays quiet and fails softly while the table does not exist yet.
@@ -113,7 +117,15 @@ SQL
   echo "Wiederhergestellt: $1 – jetzt app und worker wieder starten."
 }
 
+# The day's backup is still missing and its hour has come. Not only during that very hour: it may not exist
+# (start of summer time) or the server may have been off.
+daily_due() {
+  [ "$(date +%H)" -ge "$BACKUP_HOUR" ] || return 1
+  [ "$(cat /backups/.last-run 2>/dev/null)" != "$(date +%F)" ] && [ "$(date +%s)" -ge "$retry_at" ]
+}
+
 serve() {
+  retry_at=0
   echo "Tägliches Backup um $BACKUP_HOUR Uhr, Aufbewahrung $BACKUP_KEEP_DAYS Tage; Aufträge aus der Weboberfläche werden alle 10 Sekunden abgeholt."
   # A run that was going when the service stopped will never finish.
   sql -c "UPDATE backup_runs SET status = 'failed', error = 'Abgebrochen: Backup-Dienst wurde neu gestartet.', finished_at = now() WHERE status = 'running'" >/dev/null || true
@@ -122,14 +134,17 @@ serve() {
     id=$(sql -c "UPDATE backup_runs SET status = 'running', started_at = now() WHERE id = (SELECT id FROM backup_runs WHERE status = 'pending' ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id" || true)
     [ -n "$id" ] && { run_logged "$id" || true; }
 
-    # Daily run; a failed run is retried at the next check instead of stopping the loop.
-    if [ "$(expr "$(date +%H)" + 0)" = "$BACKUP_HOUR" ] && [ "$(cat /backups/.last-run 2>/dev/null)" != "$(date +%F)" ]; then
+    # Daily run; a failed run is retried after 15 minutes instead of stopping the loop.
+    if daily_due; then
+      # The day it started counts: a run past midnight must not use up the next day's backup.
+      today=$(date +%F)
+      retry_at=$(( $(date +%s) + 900 ))
       id=$(sql -c "INSERT INTO backup_runs (trigger, status, started_at) VALUES ('scheduled', 'running', now()) RETURNING id" || true)
       if [ -n "$id" ]; then
-        run_logged "$id" && date +%F > /backups/.last-run || true
+        run_logged "$id" && echo "$today" > /backups/.last-run || true
       elif backup; then
         # Table not there yet (first start before the app migrated): back up anyway, just unlogged.
-        date +%F > /backups/.last-run
+        echo "$today" > /backups/.last-run
       fi
     fi
     sleep 10

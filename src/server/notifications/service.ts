@@ -76,9 +76,9 @@ function visibleTo(actor: Actor) {
   return sql`(${notifications.projectId} is null or exists (select 1 from project_access pm where pm.project_id = ${notifications.projectId} and pm.user_id = ${actor.id}))`;
 }
 
-export async function listNotifications(db: DB, actor: Actor, limit = 50) {
+export async function listNotifications(db: DB, actor: Actor, limit = 50, opts: { unreadOnly?: boolean } = {}) {
   return db.select().from(notifications)
-    .where(and(eq(notifications.userId, actor.id), visibleTo(actor)))
+    .where(and(eq(notifications.userId, actor.id), opts.unreadOnly ? isNull(notifications.readAt) : undefined, visibleTo(actor)))
     .orderBy(desc(notifications.createdAt), desc(notifications.id)).limit(Math.min(Math.max(limit, 1), 100));
 }
 
@@ -134,7 +134,7 @@ export async function createDueReminders(db: DB, now = new Date()): Promise<numb
     .innerJoin(taskAssignees, eq(taskAssignees.taskId, tasks.id))
     .innerJoin(users, eq(users.id, taskAssignees.userId))
     .innerJoin(projectAccess, and(eq(projectAccess.projectId, tasks.projectId), eq(projectAccess.userId, users.id)))
-    .where(and(eq(statuses.isDone, false), eq(users.active, true), lte(tasks.dueDate, tomorrow), not(isNull(tasks.dueDate))));
+    .where(and(eq(statuses.isDone, false), eq(users.active, true), isNull(projects.archivedAt), lte(tasks.dueDate, tomorrow), not(isNull(tasks.dueDate))));
   if (due.length === 0) return 0;
   const inserted = await db.insert(notifications).values(due.map((row) => {
     const type: NotificationType = row.dueDate === tomorrow ? "dueSoon" : "overdue";

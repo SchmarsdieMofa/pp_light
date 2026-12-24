@@ -1,6 +1,6 @@
 import { MAX_TASK_DEPTH, taskDepth } from "@/lib/task-path";
 import { addDays, isPlausibleDate, todayInZone } from "@/lib/dates";
-import { daysBetween, nextDueDate } from "@/lib/recurrence";
+import { daysBetween, nextDueDate, seriesDay } from "@/lib/recurrence";
 import { randomUUID } from "node:crypto";
 import { archiveTasks } from "./trash";
 import { and, asc, desc, eq, like, ne, or, sql } from "drizzle-orm";
@@ -116,6 +116,11 @@ export async function createTask(db: Executor, actor: Actor, raw: CreateTaskInpu
       })
       .returning();
 
+    // Nobody else can take a personal task on: it is always mine, so it shows up in "Meine Arbeit", reminders and planning.
+    if (access.project.personalOwnerId) {
+      await tx.insert(taskAssignees).values({ taskId: task.id, userId: access.project.personalOwnerId });
+    }
+
     await recordActivity(tx, {
       projectId: input.projectId,
       taskId: task.id,
@@ -133,17 +138,18 @@ export async function continueSeries(tx: Executor, actor: Actor, task: Task) {
   if (!task.recurrence || !task.completedAt) return;
   const today = todayInZone();
   const base = task.dueDate ?? (task.startDate && task.startDate > today ? task.startDate : today);
-  const dueDate = nextDueDate(base, task.recurrence, today);
+  const recurrenceDay = seriesDay(base, task.recurrenceDay);
+  const dueDate = nextDueDate(base, task.recurrence, today, recurrenceDay);
   if (!isPlausibleDate(dueDate)) throw new DomainError("VALIDATION", "Die nächste Fälligkeit liegt außerhalb des gültigen Zeitraums. Bitte Wiederholung beenden.");
   const next = await createTask(tx, actor, { projectId: task.projectId, parentId: task.parentId ?? undefined, title: task.title });
   await tx.update(tasks).set({
-    description: task.description, priority: task.priority, phaseId: task.phaseId, recurrence: task.recurrence,
+    description: task.description, priority: task.priority, phaseId: task.phaseId, recurrence: task.recurrence, recurrenceDay,
     startDate: task.startDate ? addDays(task.startDate, daysBetween(base, dueDate)) : null, dueDate,
   }).where(eq(tasks.id, next.id));
   const assigned = await tx.select().from(taskAssignees).where(eq(taskAssignees.taskId, task.id));
   const tagged = await tx.select().from(taskLabels).where(eq(taskLabels.taskId, task.id));
   const items = await tx.select().from(checklistItems).where(eq(checklistItems.taskId, task.id));
-  if (assigned.length) await tx.insert(taskAssignees).values(assigned.map(a => ({ taskId: next.id, userId: a.userId })));
+  if (assigned.length) await tx.insert(taskAssignees).values(assigned.map(a => ({ taskId: next.id, userId: a.userId }))).onConflictDoNothing();
   if (tagged.length) await tx.insert(taskLabels).values(tagged.map(l => ({ taskId: next.id, labelId: l.labelId })));
   if (items.length) await tx.insert(checklistItems).values(items.map(i => ({ taskId: next.id, position: i.position, text: i.text })));
   await tx.update(tasks).set({ recurrence: null }).where(eq(tasks.id, task.id));

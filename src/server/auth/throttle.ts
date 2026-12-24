@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, isNull, lte, or, sql } from "drizzle-orm";
 import type { DB } from "@/server/db/client";
 import { loginAttempts } from "@/server/db/schema";
 
@@ -26,21 +26,39 @@ export async function lockedFor(db: DB, keys: string[], now: Date): Promise<numb
   return longest;
 }
 
-/** Counts a failure; failures older than the window start a new count. Locks once the threshold is reached. */
-export async function recordFailure(db: DB, key: string, threshold: number, now: Date): Promise<void> {
+/**
+ * Counts a failure and locks the key once the threshold is reached. `updatedAt` marks the start of the window: it runs
+ * from the first failure, so occasional typos of many people behind one IP never add up. Atomic; false means the key
+ * was locked already and nothing was counted.
+ */
+export async function recordFailure(db: DB, key: string, threshold: number, now: Date): Promise<boolean> {
   const windowStart = new Date(now.getTime() - LOGIN_LIMITS.windowMinutes * 60_000);
   const lockUntil = new Date(now.getTime() + LOGIN_LIMITS.lockMinutes * 60_000);
-  await db
+  const expired = sql`${loginAttempts.updatedAt} < ${windowStart}`;
+  const failures = sql`case when ${expired} then 1 else ${loginAttempts.failures} + 1 end`;
+  const counted = await db
     .insert(loginAttempts)
     .values({ key, failures: 1, updatedAt: now, lockedUntil: threshold <= 1 ? lockUntil : null })
     .onConflictDoUpdate({
       target: loginAttempts.key,
       set: {
-        failures: sql`case when ${loginAttempts.updatedAt} < ${windowStart} then 1 else ${loginAttempts.failures} + 1 end`,
-        lockedUntil: sql`case when (case when ${loginAttempts.updatedAt} < ${windowStart} then 1 else ${loginAttempts.failures} + 1 end) >= ${threshold} then ${lockUntil} else ${loginAttempts.lockedUntil} end`,
-        updatedAt: now,
+        failures,
+        lockedUntil: sql`case when (${failures}) >= ${threshold} then ${lockUntil}::timestamptz else null end`,
+        updatedAt: sql`case when ${expired} then ${now}::timestamptz else ${loginAttempts.updatedAt} end`,
       },
-    });
+      setWhere: or(isNull(loginAttempts.lockedUntil), lte(loginAttempts.lockedUntil, now)),
+    })
+    .returning({ key: loginAttempts.key });
+  return counted.length > 0;
+}
+
+/** Takes back one counted attempt that turned out fine, together with the lock if only this attempt had caused it. */
+export async function forgiveAttempt(db: DB, key: string, threshold: number): Promise<void> {
+  const failures = sql`greatest(${loginAttempts.failures} - 1, 0)`;
+  await db
+    .update(loginAttempts)
+    .set({ failures, lockedUntil: sql`case when ${failures} >= ${threshold} then ${loginAttempts.lockedUntil} else null end` })
+    .where(eq(loginAttempts.key, key));
 }
 
 export async function clearFailures(db: DB, key: string): Promise<void> {

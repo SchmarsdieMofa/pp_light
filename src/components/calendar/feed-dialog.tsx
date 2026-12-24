@@ -25,14 +25,14 @@ export function FeedDialog({ settings }: { settings: { includePrivate: boolean }
         <DialogHeader><DialogTitle>Kalender abonnieren</DialogTitle></DialogHeader>
         <p>Alle Projekttermine deiner aktiven Projekte und deine offenen Fälligkeiten werden laufend aktualisiert. Die Ansichtsfilter gelten nur hier in der App.</p>
         <p className="text-muted-foreground">Wer den Link hat, kann die Einträge lesen. Verwende ihn nur in deiner eigenen Kalender-App.</p>
-        {settings && <p className="rounded-lg bg-muted p-3">Abo aktiv · {settings.includePrivate ? "mit privaten Zeitblöcken" : "ohne private Zeitblöcke"}</p>}
+        {settings && <p className="rounded-lg bg-muted p-3">Abo aktiv · {settings.includePrivate ? "mit persönlichen Aufgaben und privaten Zeitblöcken" : "ohne persönliche Aufgaben und private Zeitblöcke"}</p>}
         {link ? <div className="space-y-2">
           <Input aria-label="Abonnement-Link" readOnly value={link} onFocus={e => e.currentTarget.select()} />
           <CopyButton text={link} label="Abo-Link kopieren">Link kopieren</CopyButton>
           <p>Der Link wird nur jetzt angezeigt. Füge ihn in deiner Kalender-App als Internetkalender oder URL-Abonnement ein.</p>
         </div> : <>
           <label className="flex items-center gap-2"><Checkbox checked={includePrivate}
-            onCheckedChange={v => setIncludePrivate(!!v)} disabled={pending} /> Eigene private Zeitblöcke einschließen</label>
+            onCheckedChange={v => setIncludePrivate(!!v)} disabled={pending} /> Persönliche Aufgaben und private Zeitblöcke einschließen</label>
           {settings && <p className="text-xs text-muted-foreground">Ein neuer Link ersetzt den bisherigen sofort.</p>}
           <Button disabled={pending} onClick={() => run(() => createFeedAction(includePrivate), path => {
             setLink(new URL(path, window.location.origin).href);
