@@ -1,4 +1,5 @@
 import { PgBoss } from "pg-boss";
+import { purgeExpiredTasks } from "../src/server/tasks/trash";
 import { createDb } from "../src/server/db/client";
 import { sendPendingDigests, sendPendingOutbox } from "../src/server/notifications/digest";
 import { createDueReminders } from "../src/server/notifications/service";
@@ -12,10 +13,11 @@ async function main() {
   const boss = new PgBoss(url);
   boss.on("error", (error) => console.error("pg-boss:", error));
 
-  const queues = ["mail-outbox", "notification-digest", "due-reminders"] as const;
+  const queues = ["mail-outbox", "notification-digest", "due-reminders", "trash-expiry"] as const;
   await boss.start();
   for (const name of queues) await boss.createQueue(name, { retryLimit: 2, retryDelay: 60, retryBackoff: true });
   await boss.schedule("mail-outbox", "* * * * *");
+  await boss.schedule("trash-expiry", "15 * * * *", null, { missed: "once" });
   await boss.schedule("notification-digest", "* * * * *");
   await boss.schedule("due-reminders", "0 8 * * *", null, { tz: "Europe/Berlin", missed: "once" });
 
@@ -31,6 +33,7 @@ async function main() {
   await work("mail-outbox", () => sendPendingOutbox(db));
   await work("notification-digest", () => sendPendingDigests(db));
   await work("due-reminders", () => createDueReminders(db));
+  await work("trash-expiry", () => purgeExpiredTasks(db, process.env.UPLOAD_DIR ?? "./data/uploads"));
 
   const stop = async () => { await boss.stop(); await db.$client.end(); process.exit(0); };
   process.on("SIGTERM", () => void stop());

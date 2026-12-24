@@ -1,7 +1,9 @@
 import { MAX_TASK_DEPTH, taskDepth } from "@/lib/task-path";
+import { addDays, isPlausibleDate, todayInZone } from "@/lib/dates";
+import { daysBetween, nextDueDate } from "@/lib/recurrence";
 import { randomUUID } from "node:crypto";
-import { rm } from "node:fs/promises";
-import { and, asc, desc, eq, inArray, isNull, like, ne, or, sql } from "drizzle-orm";
+import { archiveTasks } from "./trash";
+import { and, asc, desc, eq, like, ne, or, sql } from "drizzle-orm";
 import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
 import {
   createTaskSchema,
@@ -12,11 +14,10 @@ import {
   type TaskPatch,
 } from "@/lib/schemas/task";
 import { recordActivity } from "@/server/activity/service";
-import { storagePath } from "@/server/attachments/service";
 import { propagateDates } from "@/server/dependencies/scheduling";
 import type { DB, Executor } from "@/server/db/client";
-import { byPosition } from "@/server/db/order";
-import { attachments, phases, projects, statuses, tasks } from "@/server/db/schema";
+import { byPath, byPosition } from "@/server/db/order";
+import { checklistItems, phases, projects, statuses, taskAssignees, taskLabels, tasks } from "@/server/db/schema";
 import { DomainError } from "@/server/errors";
 import { assertCan, projectCtx, type Actor } from "@/server/permissions";
 import { requireProjectAccess } from "@/server/projects/service";
@@ -35,10 +36,10 @@ async function resolveStatus(ex: Executor, projectId: string, statusId?: string)
   const [first] = await ex
     .select()
     .from(statuses)
-    .where(eq(statuses.projectId, projectId))
+    .where(and(eq(statuses.projectId, projectId), eq(statuses.isDone, false)))
     .orderBy(byPosition(statuses.position))
     .limit(1);
-  if (!first) throw new DomainError("VALIDATION", "Das Projekt hat keine Status-Spalten.");
+  if (!first) throw new DomainError("VALIDATION", "Dieses Projekt hat keine offene Spalte.");
   return first;
 }
 
@@ -62,20 +63,18 @@ async function firstPosition(ex: Executor, statusId: string): Promise<string> {
   return generateKeyBetween(null, first?.position ?? null);
 }
 
-export async function createTask(db: DB, actor: Actor, raw: CreateTaskInput): Promise<Task> {
+export async function createTask(db: Executor, actor: Actor, raw: CreateTaskInput): Promise<Task> {
   const input = createTaskSchema.parse(raw);
-  const access = await requireProjectAccess(db, actor, input.projectId);
-  assertCan(actor, "task.create", projectCtx(access.role));
-
   return db.transaction(async (tx) => {
+    // Take the project lock first, then check whether the project is still writable.
+    await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, input.projectId)).for("update");
+    const access = await requireProjectAccess(tx, actor, input.projectId);
+    assertCan(actor, "task.create", projectCtx(access.role));
     // Top-level tasks count up per project; a subtask counts up among its siblings and extends the parent's path.
     // The row lock (project or parent) serializes concurrent creations → unique, gapless numbers.
     let number: number;
     let path: string;
     if (input.parentId) {
-      // Same lock order as update, move and delete (project first, then task rows): the inserts below take a
-      // KEY SHARE on the project row, which would otherwise deadlock against a delete holding the project lock.
-      await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, input.projectId)).for("update");
       const [parent] = await tx.select().from(tasks).where(eq(tasks.id, input.parentId)).limit(1).for("update");
       if (!parent || parent.projectId !== input.projectId) {
         throw new DomainError("VALIDATION", "Übergeordnete Aufgabe nicht gefunden.");
@@ -128,21 +127,45 @@ export async function createTask(db: DB, actor: Actor, raw: CreateTaskInput): Pr
   });
 }
 
-const EDITABLE_FIELDS = ["title", "description", "statusId", "phaseId", "priority", "startDate", "dueDate"] as const;
+// Move the rule to one new open task. Reopening and finishing the old task
+// again cannot duplicate the series. Caller holds the project lock.
+export async function continueSeries(tx: Executor, actor: Actor, task: Task) {
+  if (!task.recurrence || !task.completedAt) return;
+  const today = todayInZone();
+  const base = task.dueDate ?? (task.startDate && task.startDate > today ? task.startDate : today);
+  const dueDate = nextDueDate(base, task.recurrence, today);
+  if (!isPlausibleDate(dueDate)) throw new DomainError("VALIDATION", "Die nächste Fälligkeit liegt außerhalb des gültigen Zeitraums. Bitte Wiederholung beenden.");
+  const next = await createTask(tx, actor, { projectId: task.projectId, parentId: task.parentId ?? undefined, title: task.title });
+  await tx.update(tasks).set({
+    description: task.description, priority: task.priority, phaseId: task.phaseId, recurrence: task.recurrence,
+    startDate: task.startDate ? addDays(task.startDate, daysBetween(base, dueDate)) : null, dueDate,
+  }).where(eq(tasks.id, next.id));
+  const assigned = await tx.select().from(taskAssignees).where(eq(taskAssignees.taskId, task.id));
+  const tagged = await tx.select().from(taskLabels).where(eq(taskLabels.taskId, task.id));
+  const items = await tx.select().from(checklistItems).where(eq(checklistItems.taskId, task.id));
+  if (assigned.length) await tx.insert(taskAssignees).values(assigned.map(a => ({ taskId: next.id, userId: a.userId })));
+  if (tagged.length) await tx.insert(taskLabels).values(tagged.map(l => ({ taskId: next.id, labelId: l.labelId })));
+  if (items.length) await tx.insert(checklistItems).values(items.map(i => ({ taskId: next.id, position: i.position, text: i.text })));
+  await tx.update(tasks).set({ recurrence: null }).where(eq(tasks.id, task.id));
+  await recordActivity(tx, { projectId: task.projectId, taskId: task.id, actorId: actor.id, action: "task.repeated", diff: { path: next.path } });
+  task.recurrence = null;
+  return { id: next.id, path: next.path, dueDate };
+}
+
+const EDITABLE_FIELDS = ["title", "description", "statusId", "phaseId", "priority", "startDate", "dueDate", "recurrence"] as const;
 
 export async function updateTask(
-  db: DB,
+  db: Executor,
   actor: Actor,
   taskId: string,
   expectedUpdatedAt: string,
   rawPatch: TaskPatch,
-): Promise<Task & { schedule?: { movedCount: number; groupId: string } }> {
+): Promise<Task & { schedule?: { movedCount: number; groupId: string }; followUp?: { id: string; path: string; dueDate: string } }> {
   const patch = updateTaskSchema.parse(rawPatch);
 
   return db.transaction(async (tx) => {
-    const { task, role } = await loadTaskAccess(tx, actor, taskId);
+    const { task, role } = await loadTaskAccess(tx, actor, taskId, { lockProject: true });
     assertCan(actor, "task.update", projectCtx(role));
-    await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, task.projectId)).for("update");
     if (task.updatedAt.getTime() !== new Date(expectedUpdatedAt).getTime()) {
       throw new DomainError("CONFLICT", "Die Aufgabe wurde zwischenzeitlich geändert.");
     }
@@ -165,12 +188,16 @@ export async function updateTask(
     }
     if (changes.statusId) {
       const status = await resolveStatus(tx, task.projectId, changes.statusId);
+      changes.position = await nextPosition(tx, status.id);
       changes.completedAt = status.isDone ? (task.completedAt ?? new Date()) : null;
     }
     if (changes.phaseId) {
       const [phase] = await tx.select({ id: phases.id }).from(phases)
         .where(and(eq(phases.id, changes.phaseId), eq(phases.projectId, task.projectId))).limit(1);
       if (!phase) throw new DomainError("VALIDATION", "Unbekannte Phase.");
+    }
+    if (changes.recurrence && task.completedAt && changes.completedAt !== null) {
+      throw new DomainError("VALIDATION", "Öffne die Aufgabe zuerst wieder.");
     }
 
     // Optimistic lock: a concurrent writer that committed first makes this match zero rows.
@@ -201,9 +228,10 @@ export async function updateTask(
       diff,
       groupId,
     });
-    if (!groupId) return updated;
+    const followUp = changes.completedAt ? await continueSeries(tx, actor, updated) : undefined;
+    if (!groupId) return followUp ? { ...updated, followUp } : updated;
     const movedCount = await propagateDates(tx, task.projectId, [task.id], false, actor.id, groupId);
-    return { ...updated, schedule: { movedCount, groupId } };
+    return { ...updated, followUp, schedule: { movedCount, groupId } };
   });
 }
 
@@ -214,8 +242,8 @@ async function rebalanceColumn(ex: Executor, statusId: string, excludeId: string
   const rows = await ex
     .select({ id: tasks.id })
     .from(tasks)
-    .where(and(eq(tasks.statusId, statusId), isNull(tasks.parentId), ne(tasks.id, excludeId)))
-    .orderBy(byPosition(tasks.position), asc(tasks.number));
+    .where(and(eq(tasks.statusId, statusId), ne(tasks.id, excludeId)))
+    .orderBy(byPosition(tasks.position), asc(byPath(tasks.path)));
   const keys = generateNKeysBetween(null, null, rows.length);
   for (const [i, row] of rows.entries()) {
     await ex.update(tasks).set({ position: keys[i] }).where(eq(tasks.id, row.id));
@@ -229,10 +257,8 @@ export async function moveTask(db: DB, actor: Actor, taskId: string, raw: MoveTa
   }
 
   return db.transaction(async (tx) => {
-    const { task, role } = await loadTaskAccess(tx, actor, taskId);
+    const { task, role } = await loadTaskAccess(tx, actor, taskId, { lockProject: true });
     assertCan(actor, "task.update", projectCtx(role));
-    // One move per project at a time: keeps neighbour reads and the rebalance consistent.
-    await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, task.projectId)).for("update");
     const status = await resolveStatus(tx, task.projectId, input.statusId);
 
     const loadNeighbour = async (id: string | null) => {
@@ -264,7 +290,7 @@ export async function moveTask(db: DB, actor: Actor, taskId: string, raw: MoveTa
               statusId: status.id,
               position,
               completedAt: status.isDone ? (task.completedAt ?? new Date()) : null,
-              updatedAt: sql`now()`,
+              updatedAt: sql`greatest(now(), ${tasks.updatedAt} + interval '1 millisecond')`,
             }
           : { position },
       )
@@ -272,6 +298,7 @@ export async function moveTask(db: DB, actor: Actor, taskId: string, raw: MoveTa
       .returning();
 
     if (statusChanged) {
+      if (status.isDone) await continueSeries(tx, actor, updated);
       await recordActivity(tx, {
         projectId: task.projectId,
         taskId: task.id,
@@ -284,17 +311,11 @@ export async function moveTask(db: DB, actor: Actor, taskId: string, raw: MoveTa
   });
 }
 
-/**
- * Deletes the task with everything under it: subtasks, comments, checklist, links and attachments (rows and files).
- * Gone for good. A "task.deleted" line (without a task reference) is written for the audit trail; nothing shows it yet.
- * Returns how many tasks went (the task and its subtasks).
- */
-export async function deleteTask(db: DB, actor: Actor, taskId: string, uploadDir: string): Promise<{ deleted: number }> {
-  const { deleted, storageKeys } = await db.transaction(async (tx) => {
-    const { task, role } = await loadTaskAccess(tx, actor, taskId);
+/** Move a whole subtree to the trash. Files remain on disk until expiry. */
+export async function deleteTask(db: DB, actor: Actor, taskId: string): Promise<{ deleted: number }> {
+  return db.transaction(async (tx) => {
+    const { task, role } = await loadTaskAccess(tx, actor, taskId, { lockProject: true });
     assertCan(actor, "task.delete", projectCtx(role));
-    // Same lock as every other write to the project's tasks: a move or edit in flight finishes first.
-    await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, task.projectId)).for("update");
 
     // Subtask paths extend the parent's ("3" → "3.1" → "3.1.2") and never change.
     const family = await tx
@@ -305,7 +326,7 @@ export async function deleteTask(db: DB, actor: Actor, taskId: string, uploadDir
     const ids = family.map((row) => row.id);
     // A concurrent delete of the same task finished while this one waited for the project lock.
     if (!ids.includes(task.id)) throw new DomainError("NOT_FOUND", "Aufgabe nicht gefunden.");
-    const files = await tx.select({ storageKey: attachments.storageKey }).from(attachments).where(inArray(attachments.taskId, ids));
+    await archiveTasks(tx, actor, task, ids);
 
     // Foreign keys cascade to subtasks, comments, checklist, assignees, labels, links, attachments and the task's activity.
     await tx.delete(tasks).where(eq(tasks.id, task.id));
@@ -316,12 +337,6 @@ export async function deleteTask(db: DB, actor: Actor, taskId: string, uploadDir
       action: "task.deleted",
       diff: { path: task.path, title: task.title, subtasks: ids.length - 1 },
     });
-    return { deleted: ids.length, storageKeys: files.map((file) => file.storageKey) };
+    return { deleted: ids.length };
   });
-  // Rows are gone; the files follow. A file that cannot be removed is logged, not thrown: the delete has happened.
-  const results = await Promise.allSettled(storageKeys.map(async (key) => rm(storagePath(uploadDir, key), { force: true })));
-  for (const result of results) {
-    if (result.status === "rejected") console.error("Anhang-Datei konnte nicht gelöscht werden", result.reason);
-  }
-  return { deleted };
 }

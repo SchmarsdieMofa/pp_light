@@ -49,6 +49,8 @@ services:
     build: .
     restart: unless-stopped
     command: ["worker"]
+    volumes:
+      - uploads:/data/uploads
     env_file: .env
     environment:
       <<: *proxy-env

@@ -1,4 +1,5 @@
 import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { continueSeries } from "@/server/tasks/service";
 import { generateKeyBetween } from "fractional-indexing";
 import { z } from "zod";
 import { statusSchema, type StatusInput } from "@/lib/schemas/task";
@@ -64,13 +65,14 @@ export async function updateStatus(db: DB, actor: Actor, statusId: string, raw: 
     await assertUniqueName(tx, current.projectId, input.name, current.id);
     await tx.update(statuses).set(input).where(eq(statuses.id, current.id));
     if (current.isDone !== input.isDone) {
-      await tx
+      const changed = await tx
         .update(tasks)
         .set({
           completedAt: input.isDone ? sql`coalesce(${tasks.completedAt}, now())` : null,
           updatedAt: sql`now()`,
         })
-        .where(eq(tasks.statusId, current.id));
+        .where(eq(tasks.statusId, current.id)).returning();
+      if (input.isDone) for (const row of changed) await continueSeries(tx, actor, row);
     }
   });
 }
@@ -110,10 +112,11 @@ export async function deleteStatus(db: DB, actor: Actor, statusId: string, targe
       .orderBy(desc(byPosition(tasks.position)))
       .limit(1);
     let previous = last?.position ?? null;
+    const changed = [];
     for (const task of moving) {
       const position = generateKeyBetween(previous, null);
       previous = position;
-      await tx
+      const [row] = await tx
         .update(tasks)
         .set({
           statusId: target.id,
@@ -121,8 +124,10 @@ export async function deleteStatus(db: DB, actor: Actor, statusId: string, targe
           completedAt: target.isDone ? (task.completedAt ?? new Date()) : null,
           updatedAt: sql`now()`,
         })
-        .where(eq(tasks.id, task.id));
+        .where(eq(tasks.id, task.id)).returning();
+      if (target.isDone && row.recurrence) changed.push(row);
     }
     await tx.delete(statuses).where(eq(statuses.id, current.id));
+    for (const row of changed) await continueSeries(tx, actor, row);
   });
 }

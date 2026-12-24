@@ -55,10 +55,11 @@ export function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
-/** "QRY-12", "12" → "12"; "QRY-1.2.3" → "1.2.3" */
-function parseTaskPath(q: string): string | undefined {
-  const match = /^(?:[a-z][a-z0-9]*-)?(\d{1,9}(?:\.\d{1,9}){0,5})$/i.exec(q);
-  return match?.[1];
+/** A bare path matches in any project. A reference such as WEB-1.2 must match its key, too. */
+export function taskReferenceMatch(q: string): SQL | undefined {
+  const match = /^(?:([a-z][a-z0-9]{0,9})-)?(\d{1,9}(?:\.\d{1,9}){0,5})$/i.exec(q);
+  if (!match) return undefined;
+  return and(eq(tasks.path, match[2]), match[1] ? eq(projects.key, match[1].toUpperCase()) : undefined);
 }
 
 function orderFor(sort: TaskSort): SQL[] {
@@ -118,10 +119,7 @@ export async function listProjectTasks(
     );
   }
   if (filters.q) {
-    const path = parseTaskPath(filters.q);
-    conditions.push(
-      or(ilike(tasks.title, `%${escapeLike(filters.q)}%`), path !== undefined ? eq(tasks.path, path) : undefined),
-    );
+    conditions.push(or(ilike(tasks.title, `%${escapeLike(filters.q)}%`), taskReferenceMatch(filters.q)));
   }
 
   const base = await db
@@ -187,23 +185,29 @@ export async function listProjectTasks(
       .from(comments).where(inArray(comments.taskId, ids)).groupBy(comments.taskId),
   ]);
 
+  const assigneesByTask = Map.groupBy(assigneeRows, (row) => row.taskId);
+  const labelsByTask = Map.groupBy(labelRows, (row) => row.taskId);
+  const subtasksByParent = new Map(subtaskRows.map((row) => [row.parentId, row]));
+  const checklistByTask = new Map(checklistRows.map((row) => [row.taskId, row]));
+  const commentsByTask = new Map(commentRows.map((row) => [row.taskId, row.total]));
   return base.map(({ phaseId, phaseName, parentId, parentPath, parentTitle, ...t }) => {
-    const sub = subtaskRows.find((r) => r.parentId === t.id);
-    const check = checklistRows.find((r) => r.taskId === t.id);
+    const sub = subtasksByParent.get(t.id);
+    const check = checklistByTask.get(t.id);
     return {
       ...t,
       parent: parentId && parentPath !== null && parentTitle !== null ? { id: parentId, path: parentPath, title: parentTitle } : null,
       phase: phaseId && phaseName ? { id: phaseId, name: phaseName } : null,
-      assignees: assigneeRows.filter((r) => r.taskId === t.id).map(({ id, name }) => ({ id, name })),
-      labels: labelRows.filter((r) => r.taskId === t.id).map(({ id, name, color }) => ({ id, name, color })),
+      assignees: (assigneesByTask.get(t.id) ?? []).map(({ id, name }) => ({ id, name })),
+      labels: (labelsByTask.get(t.id) ?? []).map(({ id, name, color }) => ({ id, name, color })),
       subtasks: { done: sub?.done ?? 0, total: sub?.total ?? 0 },
       checklist: { done: check?.done ?? 0, total: check?.total ?? 0 },
-      commentCount: commentRows.find((r) => r.taskId === t.id)?.total ?? 0,
+      commentCount: commentsByTask.get(t.id) ?? 0,
     };
   });
 }
 
 export type TaskDetail = {
+  recurrence: typeof tasks.$inferSelect.recurrence;
   appointments: AppointmentRow[];
   id: string;
   viewerId: string;
@@ -304,6 +308,7 @@ export async function getTaskDetail(db: DB, actor: Actor, taskId: string): Promi
     priority: task.priority,
     startDate: task.startDate,
     dueDate: task.dueDate,
+    recurrence: task.recurrence,
     statusId: task.statusId,
     phaseId: task.phaseId,
     updatedAt: task.updatedAt.toISOString(),

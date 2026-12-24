@@ -24,6 +24,7 @@ import {
 } from "@/server/projects/lifecycle";
 import { setProjectPinned } from "@/server/projects/pins";
 import { createProject } from "@/server/projects/service";
+import { removeTemplate, saveTemplate } from "@/server/projects/templates";
 import { createStatus, deleteStatus, moveStatus, updateStatus } from "@/server/statuses/service";
 
 export async function createProjectAction(input: CreateProjectInput): Promise<ActionResult<{ id: string }>> {
@@ -33,6 +34,14 @@ export async function createProjectAction(input: CreateProjectInput): Promise<Ac
     revalidatePath("/", "layout");
     return { id: project.id };
   });
+}
+
+export async function saveTemplateAction(projectId: string, name: string) {
+  return mutate(actor => saveTemplate(db(), actor, projectId, name));
+}
+
+export async function removeTemplateAction(id: string) {
+  return mutate(actor => removeTemplate(db(), actor, id));
 }
 
 export async function setProjectPinnedAction(projectId: string, pinned: boolean): Promise<ActionResult<void>> {

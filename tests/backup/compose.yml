@@ -1,0 +1,14 @@
+services:
+  backup-test:
+    image: postgres:17-alpine
+    network_mode: none
+    extra_hosts:
+      - "postgres=127.0.0.1"
+    environment:
+      POSTGRES_DB: pp_light_restore_test
+      POSTGRES_USER: pp
+      POSTGRES_PASSWORD: local-test-only
+    volumes:
+      - ../../docker/backup.sh:/backup.sh:ro
+      - ./test.sh:/test-backup.sh:ro
+    entrypoint: ["sh", "/test-backup.sh"]

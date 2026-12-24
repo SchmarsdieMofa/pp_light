@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { statuses } from "@/server/db/schema";
+import { statuses, tasks } from "@/server/db/schema";
 import { removeMember } from "@/server/members/service";
 import { completeTask, createMyTask, listCapturableProjects, listMyWork, reopenTask } from "@/server/my-work/service";
 import { getTaskDetail } from "@/server/tasks/queries";
@@ -57,6 +57,8 @@ describe("my work", () => {
     const { ada, t2, b } = await setup();
     const gast = await makeActor("gast@example.com");
     await addMember(b.project.id, gast, "guest");
+    await setTaskAssignees(testDb, ada, t2.id, [gast.id]);
+    expect(await listMyWork(testDb, gast)).toMatchObject([{ id: t2.id, canEdit: false }]);
     await expect(completeTask(testDb, gast, t2.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
     await testDb.update(statuses).set({ isDone: false }).where(eq(statuses.projectId, b.project.id));
     await expect(completeTask(testDb, ada, t2.id)).rejects.toMatchObject({ code: "VALIDATION" });
@@ -73,6 +75,27 @@ describe("my work", () => {
     const created = await createMyTask(testDb, mia, { projectId: a.project.id, title: "Schnell notiert", dueDate: "2026-10-20" });
     const mine = (await listMyWork(testDb, mia)).find((t) => t.id === created.id);
     expect(mine).toMatchObject({ title: "Schnell notiert", dueDate: "2026-10-20" });
+  });
+
+  it("does not leave a task or consume its number when capture fails", async () => {
+    const ada = await makeActor("ada@example.com");
+    const { project } = await makeProject(ada, "CAP");
+    const input = { projectId: project.id, title: "Notiz", dueDate: "2026-02-31" };
+    await expect(createMyTask(testDb, ada, input)).rejects.toThrow();
+    expect(await testDb.select().from(tasks)).toHaveLength(0);
+    expect(await createMyTask(testDb, ada, { ...input, dueDate: null })).toMatchObject({ path: "1" });
+  });
+
+  it("uses the first open column even when a done column comes first", async () => {
+    const ada = await makeActor("ada@example.com");
+    const { project, open, statuses: columns } = await makeProject(ada, "COL");
+    await testDb.update(statuses).set({ isDone: true }).where(eq(statuses.id, open.id));
+    const input = { projectId: project.id, title: "Notiz", dueDate: null };
+    const created = await createMyTask(testDb, ada, input);
+    expect(await listMyWork(testDb, ada)).toMatchObject([{ id: created.id, statusName: columns[1].name }]);
+    await testDb.update(statuses).set({ isDone: true }).where(eq(statuses.projectId, project.id));
+    await expect(createMyTask(testDb, ada, input)).rejects.toMatchObject({ code: "VALIDATION" });
+    expect(await testDb.select().from(tasks)).toHaveLength(1);
   });
 
   it("refuses quick capture where I cannot be assignee and creates nothing", async () => {

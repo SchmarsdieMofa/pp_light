@@ -740,7 +740,9 @@ function beginGesture<TData>(config: BeginGestureConfig<TData>) {
     }
     if (speed === 0) return
     const before = timelineViewport.scrollLeft
-    timelineViewport.scrollLeft = before + speed
+    // A captured pointer can travel far outside the pane, even beyond the window.
+    timelineViewport.scrollLeft =
+      before + Math.max(-AUTO_SCROLL_MAX_SPEED, Math.min(AUTO_SCROLL_MAX_SPEED, speed))
     if (timelineViewport.scrollLeft === before) return // parked on the end
     const axis = viewRoot?.querySelector<HTMLElement>("[data-gantt-axis]")
     if (axis) surface.rect = axis.getBoundingClientRect()

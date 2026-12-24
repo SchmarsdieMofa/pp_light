@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createProjectViaUi, E2E_MEMBER, ganttBar, ganttDayWidth, ganttRow, login, choose } from "./fixtures";
+import { createProjectViaUi, E2E_MEMBER, ganttBar, ganttDayWidth, ganttRow, login, choose, positionGanttBar } from "./fixtures";
 import { formatDate } from "../../src/lib/dates";
 
 test.setTimeout(120_000);
@@ -67,10 +67,7 @@ test("shows grouped tasks and saves a dragged date with dependency cascade", asy
 
   const ausgang = ganttBar(page, "GAN-1 Ausgang");
   const day = await ganttDayWidth(page);
-  // Keep the drag point on the visible bar, rather than behind the tree pane.
-  await ausgang.scrollIntoViewIfNeeded();
-  const box = await ausgang.boundingBox();
-  if (!box) throw new Error("Gantt-Balken nicht sichtbar");
+  const box = await positionGanttBar(ausgang);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 4 * day, box.y + box.height / 2, { steps: 20 });
@@ -80,17 +77,7 @@ test("shows grouped tasks and saves a dragged date with dependency cascade", asy
   await page.getByRole("button", { name: "Rückgängig" }).click();
   await expect(ganttRow(page, /GAN-2 Nachfolger/)).toContainText("06.10.2026");
 
-  // After the undo the timeline scrolls back to today; the fixed dates may lie off screen then. Put the bar at the left
-  // end of the timeline: a drag that ends beyond the right edge would make the timeline scroll on by itself and
-  // overshoot. Measure only once the scrolling has come to rest.
-  await ausgang.evaluate((el) => el.scrollIntoView({ inline: "start", block: "nearest" }));
-  await expect(async () => {
-    const before = await ausgang.boundingBox();
-    await page.waitForTimeout(300);
-    expect(await ausgang.boundingBox()).toEqual(before);
-  }).toPass();
-  const resized = await ausgang.boundingBox();
-  if (!resized) throw new Error("Gantt-Balken nach Undo nicht sichtbar");
+  const resized = await positionGanttBar(ausgang);
   await page.mouse.move(resized.x + resized.width - 3, resized.y + resized.height / 2);
   await page.mouse.down();
   await page.mouse.move(resized.x + resized.width - 3 + 4 * day, resized.y + resized.height / 2, { steps: 20 });
@@ -189,8 +176,7 @@ test("saves a drag after editing the same task in the panel without a false conf
 
   const zwei = ganttBar(page, "GCF-2 Zwei geändert");
   const day = await ganttDayWidth(page);
-  const box = await zwei.boundingBox();
-  if (!box) throw new Error("Gantt-Balken nicht sichtbar");
+  const box = await positionGanttBar(zwei);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 2 * day, box.y + box.height / 2, { steps: 20 });

@@ -167,6 +167,7 @@ export const tasks = pgTable(
     priority: taskPriority("priority").notNull().default("none"),
     startDate: date("start_date"),
     dueDate: date("due_date"),
+    recurrence: text("recurrence", { enum: ["daily", "weekly", "monthly", "yearly"] }),
     position: text("position").notNull(),
     createdBy: uuid("created_by").notNull().references(() => users.id),
     createdAt: createdAt(),
@@ -175,6 +176,7 @@ export const tasks = pgTable(
   },
   (t) => [
     uniqueIndex("tasks_project_path_uq").on(t.projectId, t.path),
+    check("tasks_recurrence_ck", sql`${t.recurrence} in ('daily','weekly','monthly','yearly')`),
     index("tasks_project_idx").on(t.projectId),
     index("tasks_parent_idx").on(t.parentId),
     index("tasks_phase_idx").on(t.phaseId),
@@ -204,6 +206,34 @@ export const appointments = pgTable("appointments", {
   check("appointments_private_task_ck", sql`${t.ownerId} is null or ${t.taskId} is not null`),
   check("appointments_dates_ck", sql`${t.endsAt} > ${t.startsAt}`),
 ]);
+
+export const taskTrash = pgTable("task_trash", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  deletedBy: uuid("deleted_by").notNull().references(() => users.id),
+  title: text("title").notNull(),
+  path: text("path").notNull(),
+  snapshot: jsonb("snapshot").notNull(),
+  createdAt: createdAt(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull().default(sql`now() + interval '30 days'`),
+}, (t) => [index("trash_expiry_idx").on(t.expiresAt), index("trash_project_idx").on(t.projectId)]);
+
+export const projectTemplates = pgTable("project_templates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  snapshot: jsonb("snapshot").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("templates_owner_idx").on(t.ownerId)]);
+
+export const calendarFeeds = pgTable("calendar_feeds", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  sessionVersion: integer("session_version").notNull(),
+  includePrivate: boolean("include_private").notNull().default(false),
+  createdAt: createdAt(),
+});
 
 export const taskDependencies = pgTable(
   "task_dependencies",

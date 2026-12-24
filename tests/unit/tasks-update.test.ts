@@ -70,6 +70,13 @@ describe("updateTask", () => {
     expect(reopened.completedAt).toBeNull();
   });
 
+  it("appends to the target column when a status is changed in the editor", async () => {
+    const { ada, project, task, done } = await setup();
+    const existing = await createTask(testDb, ada, { projectId: project.id, title: "Fertig", statusId: done.id });
+    const moved = await updateTask(testDb, ada, task.id, task.updatedAt.toISOString(), { statusId: done.id });
+    expect(moved.position > existing.position).toBe(true);
+  });
+
   it("checks start ≤ due also when only one side changes", async () => {
     const { ada, task } = await setup();
     const withDue = await updateTask(testDb, ada, task.id, task.updatedAt.toISOString(), { dueDate: "2026-10-01" });

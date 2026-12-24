@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, exists, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { mergeTaskOrder, orderMyWork } from "@/lib/my-work";
 import type { TaskPriority } from "@/lib/enums";
@@ -21,6 +21,7 @@ export type MyWorkTask = {
   dueDate: string | null;
   priority: TaskPriority;
   statusName: string;
+  canEdit: boolean;
   labels: { id: string; name: string; color: string }[];
   /** For optimistic-lock saves (reschedule from the list). */
   updatedAt: string;
@@ -28,12 +29,6 @@ export type MyWorkTask = {
 
 /** Open tasks assigned to me in projects I can still see (membership is re-checked, admins get no special access). */
 export async function listMyWork(db: DB, actor: Actor): Promise<MyWorkTask[]> {
-  const visible = exists(
-    db
-      .select({ one: sql`1` })
-      .from(projectAccess)
-      .where(and(eq(projectAccess.projectId, tasks.projectId), eq(projectAccess.userId, actor.id))),
-  );
   const rows = await db
     .select({
       id: tasks.id,
@@ -45,13 +40,15 @@ export async function listMyWork(db: DB, actor: Actor): Promise<MyWorkTask[]> {
       dueDate: tasks.dueDate,
       priority: tasks.priority,
       statusName: statuses.name,
+      canEdit: sql<boolean>`${projectAccess.role} in ('owner', 'member')`,
       updatedAt: tasks.updatedAt,
     })
     .from(tasks)
     .innerJoin(taskAssignees, and(eq(taskAssignees.taskId, tasks.id), eq(taskAssignees.userId, actor.id)))
     .innerJoin(statuses, eq(statuses.id, tasks.statusId))
     .innerJoin(projects, eq(projects.id, tasks.projectId))
-    .where(and(eq(statuses.isDone, false), isNull(projects.archivedAt), or(visible)))
+    .innerJoin(projectAccess, and(eq(projectAccess.projectId, tasks.projectId), eq(projectAccess.userId, actor.id)))
+    .where(and(eq(statuses.isDone, false), isNull(projects.archivedAt)))
     .orderBy(asc(projects.key), asc(byPath(tasks.path)));
   if (!rows.length) return [];
   const [labelRows, preferences] = await Promise.all([
@@ -60,8 +57,9 @@ export async function listMyWork(db: DB, actor: Actor): Promise<MyWorkTask[]> {
       .where(inArray(taskLabels.taskId, rows.map((row) => row.id))).orderBy(asc(labels.name)),
     db.select({ taskOrder: userPreferences.taskOrder }).from(userPreferences).where(eq(userPreferences.userId, actor.id)),
   ]);
+  const labelsByTask = Map.groupBy(labelRows, (row) => row.taskId);
   return orderMyWork(rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString(),
-    labels: labelRows.filter((l) => l.taskId === row.id).map(({ id, name, color }) => ({ id, name, color })),
+    labels: (labelsByTask.get(row.id) ?? []).map(({ id, name, color }) => ({ id, name, color })),
   })), preferences[0]?.taskOrder ?? []);
 }
 
@@ -84,7 +82,7 @@ export async function createMyTask(
   actor: Actor,
   input: { projectId: string; title: string; dueDate: string | null },
 ): Promise<{ id: string; path: string }> {
-  // Check first: creating the task and then failing to assign it would leave an orphan behind.
+  z.uuid().parse(input.projectId);
   const [membership] = await db
     .select({ role: projectAccess.role })
     .from(projectAccess)
@@ -93,10 +91,13 @@ export async function createMyTask(
   if (!membership || membership.role === "guest") {
     throw new DomainError("VALIDATION", "Hier kannst du dir keine Aufgaben zuweisen – du bist kein Mitglied dieses Projekts.");
   }
-  const task = await createTask(db, actor, { projectId: input.projectId, title: input.title });
-  await setTaskAssignees(db, actor, task.id, [actor.id]);
-  if (input.dueDate) await updateTask(db, actor, task.id, task.updatedAt.toISOString(), { dueDate: input.dueDate });
-  return { id: task.id, path: task.path };
+  // Capture is a single operation, including the project counter and activity log.
+  return db.transaction(async (tx) => {
+    const task = await createTask(tx, actor, { projectId: input.projectId, title: input.title });
+    await setTaskAssignees(tx, actor, task.id, [actor.id]);
+    if (input.dueDate !== null) await updateTask(tx, actor, task.id, task.updatedAt.toISOString(), { dueDate: input.dueDate });
+    return { id: task.id, path: task.path };
+  });
 }
 
 /** Moves a task to the end of its project's first "done" column. */
@@ -114,7 +115,7 @@ export async function completeTask(db: DB, actor: Actor, taskId: string): Promis
   const [last] = await db
     .select({ id: tasks.id })
     .from(tasks)
-    .where(and(eq(tasks.statusId, done.id), isNull(tasks.parentId), ne(tasks.id, task.id)))
+    .where(and(eq(tasks.statusId, done.id), ne(tasks.id, task.id)))
     .orderBy(desc(byPosition(tasks.position)), desc(tasks.number))
     .limit(1);
   await moveTask(db, actor, task.id, { statusId: done.id, afterId: last?.id ?? null, beforeId: null });
@@ -135,7 +136,7 @@ export async function reopenTask(db: DB, actor: Actor, taskId: string): Promise<
   const [last] = await db
     .select({ id: tasks.id })
     .from(tasks)
-    .where(and(eq(tasks.statusId, open.id), isNull(tasks.parentId), ne(tasks.id, task.id)))
+    .where(and(eq(tasks.statusId, open.id), ne(tasks.id, task.id)))
     .orderBy(desc(byPosition(tasks.position)), desc(tasks.number))
     .limit(1);
   await moveTask(db, actor, task.id, { statusId: open.id, afterId: last?.id ?? null, beforeId: null });

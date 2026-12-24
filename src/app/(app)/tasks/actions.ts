@@ -13,6 +13,7 @@ import { addDependency, previewDependency, removeDependency, updateDependencyLag
 import { undoScheduleGroup } from "@/server/dependencies/undo";
 import { setTaskAssignees, setTaskLabels } from "@/server/tasks/relations";
 import { createTask, deleteTask, moveTask, updateTask } from "@/server/tasks/service";
+import { restoreTasks } from "@/server/tasks/trash";
 
 /** Every task mutation re-renders board, list, panel and task page in the same round trip. */
 function refresh() {
@@ -32,7 +33,7 @@ export async function updateTaskAction(
   taskId: string,
   expectedUpdatedAt: string,
   patch: TaskPatch,
-): Promise<ActionResult<{ updatedAt: string; movedCount: number; groupId: string | null }>> {
+): Promise<ActionResult<{ updatedAt: string; movedCount: number; groupId: string | null; followUp?: { id: string; path: string; dueDate: string } }>> {
   const actor = await requireActor();
   return runAction(async () => {
     const task = await updateTask(db(), actor, taskId, expectedUpdatedAt, patch);
@@ -41,6 +42,7 @@ export async function updateTaskAction(
       updatedAt: task.updatedAt.toISOString(),
       movedCount: task.schedule?.movedCount ?? 0,
       groupId: task.schedule?.groupId ?? null,
+      followUp: task.followUp,
     };
   });
 }
@@ -48,9 +50,18 @@ export async function updateTaskAction(
 export async function deleteTaskAction(taskId: string): Promise<ActionResult<{ deleted: number }>> {
   const actor = await requireActor();
   return runAction(async () => {
-    const result = await deleteTask(db(), actor, taskId, getEnv().UPLOAD_DIR);
+    const result = await deleteTask(db(), actor, taskId);
     refresh();
     return result;
+  });
+}
+
+export async function restoreTasksAction(projectId: string, id: string) {
+  const actor = await requireActor();
+  return runAction(async () => {
+    const restored = await restoreTasks(db(), actor, projectId, id);
+    refresh();
+    return restored;
   });
 }
 

@@ -5,5 +5,5 @@ import { truncateAll } from "./truncate";
 export const testDb = createDb(TEST_DATABASE_URL);
 
 export function resetDb(): Promise<void> {
-  return truncateAll(testDb.$client);
+  return truncateAll(testDb.$client, "test");
 }

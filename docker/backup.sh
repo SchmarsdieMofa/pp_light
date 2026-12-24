@@ -3,6 +3,7 @@
 #   backup.sh          service mode: daily at BACKUP_HOUR (default 2 o'clock) plus runs requested in the web UI
 #                      (table backup_runs, checked every 10 seconds); keeps BACKUP_KEEP_DAYS days (default 14)
 #   backup.sh now      one backup right away
+#   backup.sh verify <timestamp>    read both archives without changing live data
 #   backup.sh restore <timestamp>   restore that backup (stop app and worker first!)
 set -eu
 BACKUP_HOUR="${BACKUP_HOUR:-2}"
@@ -15,14 +16,22 @@ sql() {
 }
 
 backup() {
-  stamp=$(date +%Y-%m-%d_%H%M)
+  base=$(date +%Y-%m-%d_%H%M)
+  stamp="$base"
+  n=1
+  # Never replace a successful backup or write into another run's staging directory.
+  while [ -e "/backups/$stamp" ] || [ -e "/backups/.unfinished-$stamp" ]; do
+    n=$((n + 1))
+    stamp="${base}_$n"
+  done
   tmp="/backups/.unfinished-$stamp"
   # Explicit checks: `set -e` does not apply while backup runs inside `if`.
-  rm -rf "$tmp" && mkdir -p "$tmp" || return 1
+  mkdir "$tmp" || return 1
+  [ ! -e "/backups/$stamp" ] || { rmdir "$tmp"; return 1; }
   pg_dump --format=custom --file="$tmp/db.dump" || { rm -rf "$tmp"; return 1; }
   tar -czf "$tmp/uploads.tar.gz" -C /uploads . || { rm -rf "$tmp"; return 1; }
   # Only complete backups get a real name.
-  rm -rf "/backups/$stamp" && mv "$tmp" "/backups/$stamp" || return 1
+  mv "$tmp" "/backups/$stamp" || return 1
   find /backups -mindepth 1 -maxdepth 1 -type d -name '20*' -mtime +"$BACKUP_KEEP_DAYS" -exec rm -rf {} +
   BACKUP_NAME="$stamp"
   BACKUP_BYTES=$(( $(du -sk "/backups/$stamp" | cut -f1) * 1024 ))
@@ -44,16 +53,63 @@ run_logged() {
   return 1
 }
 
-restore() {
-  dir="/backups/${1:?Welches Backup? z. B. restore 2026-10-02_0200}"
+check_backup() {
+  case "${1:?Welches Backup? z. B. 2026-10-02_0200}" in
+    */*|.|..) echo "Bitte nur den Ordnernamen angeben." >&2; exit 1 ;;
+  esac
+  dir="/backups/$1"
   [ -f "$dir/db.dump" ] && [ -f "$dir/uploads.tar.gz" ] || { echo "Kein vollständiges Backup in $dir" >&2; exit 1; }
+  gzip -t "$dir/uploads.tar.gz"
+}
+
+verify() {
+  check_backup "$1"
+  tar -tzf "$dir/uploads.tar.gz" > /dev/null
+  pg_restore --exit-on-error --file=/dev/null "$dir/db.dump"
+  echo "Datenbank-Dump und Anhänge lesbar: $1"
+}
+
+move_contents() {
+  # Include dotfiles but never . or .., and stop on the first failed rename.
+  for file in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    [ "$file" != "$staging" ] || continue
+    if [ -e "$file" ] || [ -L "$file" ]; then mv "$file" "$2/"; fi
+  done
+}
+
+restore() {
+  check_backup "$1"
+  # Extract on the uploads volume before replacing anything. Corruption or lack of
+  # space must fail while both the live database and its files are still intact.
+  staging=$(mktemp -d /uploads/.restore.XXXXXXXX)
+  trap 'rm -rf "$staging"' EXIT
+  mkdir "$staging/next" "$staging/previous"
+  tar -xzpf "$dir/uploads.tar.gz" -C "$staging/next"
   # Restore into a fresh database first; only a complete restore replaces the live one.
-  tmpdb="${POSTGRES_DB}_restore"
-  psql --dbname=postgres -v ON_ERROR_STOP=1 -q -c "DROP DATABASE IF EXISTS \"$tmpdb\"" -c "CREATE DATABASE \"$tmpdb\""
-  pg_restore --no-owner --exit-on-error --dbname="$tmpdb" "$dir/db.dump"
-  psql --dbname=postgres -v ON_ERROR_STOP=1 -q -c "DROP DATABASE \"$POSTGRES_DB\" WITH (FORCE)" -c "ALTER DATABASE \"$tmpdb\" RENAME TO \"$POSTGRES_DB\""
-  find /uploads -mindepth 1 -delete
-  tar -xzpf "$dir/uploads.tar.gz" -C /uploads
+  tmpdb="pp_restore_${staging##*.}"
+  createdb "$tmpdb"
+  if ! pg_restore --no-owner --exit-on-error --dbname="$tmpdb" "$dir/db.dump"; then
+    dropdb "$tmpdb"
+    exit 1
+  fi
+  # Both renames must succeed together. An active connection aborts the switch.
+  previous="pp_previous_${staging##*.}"
+  if ! psql --dbname=postgres -q -v ON_ERROR_STOP=1 -v live="$POSTGRES_DB" -v tmpdb="$tmpdb" -v previous="$previous" <<'SQL'
+BEGIN;
+ALTER DATABASE :"live" RENAME TO :"previous";
+ALTER DATABASE :"tmpdb" RENAME TO :"live";
+COMMIT;
+SQL
+  then
+    dropdb "$tmpdb"
+    exit 1
+  fi
+  # Keep both versions until the last move has succeeded, including hidden files.
+  trap - EXIT
+  move_contents /uploads "$staging/previous"
+  move_contents "$staging/next" /uploads
+  dropdb "$previous"
+  rm -rf "$staging"
   echo "Wiederhergestellt: $1 – jetzt app und worker wieder starten."
 }
 
@@ -82,7 +138,8 @@ serve() {
 
 case "${1:-serve}" in
   now) backup ;;
+  verify) verify "${2:-}" ;;
   restore) restore "${2:-}" ;;
   serve | loop) serve ;;
-  *) echo "Aufruf: backup.sh [now | restore <timestamp>]" >&2; exit 1 ;;
+  *) echo "Aufruf: backup.sh [now | verify <timestamp> | restore <timestamp>]" >&2; exit 1 ;;
 esac

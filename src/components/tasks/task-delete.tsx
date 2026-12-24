@@ -38,16 +38,17 @@ export function DeleteTask({ detail }: { detail: Pick<TaskDetail, "id" | "key" |
       description={
         <>
           „{detail.title}“ wird mit {hasSubtasks ? "ihren Unteraufgaben, " : ""}
-          allen Kommentaren, der Checkliste und den Anhängen endgültig gelöscht. Das lässt sich nicht rückgängig machen.
+          allen Kommentaren, der Checkliste, Anhängen und verknüpften Terminen in den Papierkorb verschoben.
+          Du kannst die Aufgabe dort 30 Tage lang wiederherstellen.
         </>
       }
-      confirmLabel="Endgültig löschen"
+      confirmLabel="In den Papierkorb"
       pending={pending}
       onConfirm={() =>
         run(
           () => deleteTaskAction(detail.id),
           () => {
-            toast.success(`Aufgabe ${reference} gelöscht`);
+            toast.success(`Aufgabe ${reference} im Papierkorb`, { action: { label: "Ansehen", onClick: () => router.push("/trash") } });
             leave();
           },
         )

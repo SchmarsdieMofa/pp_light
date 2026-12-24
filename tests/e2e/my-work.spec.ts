@@ -28,7 +28,8 @@ test("captures, opens, reschedules and completes my tasks on the home page", asy
   await page.getByRole("button", { name: "STP-2 auf Morgen verschieben" }).click();
   await expect(page.getByText("STP-2 auf morgen verschoben")).toBeVisible();
   await expect(page.getByRole("link", { name: /Ordner aufräumen/ })).toContainText("Startseite");
-  await expect(page.getByRole("region", { name: "Ohne Termin" })).toHaveCount(0);
+  await expect(undated.getByRole("link", { name: /Ordner aufräumen/ })).toHaveCount(0);
+  await expect(page.getByRole("listitem").filter({ hasText: "Ordner aufräumen" })).toContainText("Morgen");
 
   // A click opens the task overlay on the home page.
   await todayGroup.getByRole("link", { name: /Angebot schicken/ }).click();

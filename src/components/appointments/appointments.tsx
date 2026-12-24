@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { CalendarDays } from "lucide-react";
 import { toast } from "sonner";
 import { deleteAppointmentAction, saveAppointmentAction } from "@/app/(app)/appointments/actions";
@@ -22,6 +22,25 @@ export function Appointments(props: Props) {
   const [editing, setEditing] = useState<AppointmentRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const list = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    if (props.taskId) return;
+    function focusAppointment() {
+      const target = document.getElementById(window.location.hash.slice(1));
+      if (!target || target.parentElement !== list.current) return;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest" });
+    }
+    // Client-side navigation can set the fragment before the list mounts.
+    const frame = requestAnimationFrame(focusAppointment);
+    window.addEventListener("hashchange", focusAppointment);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", focusAppointment);
+    };
+  }, [props.projectId, props.taskId]);
+
   return (
     <section aria-label="Termine" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -32,12 +51,13 @@ export function Appointments(props: Props) {
         projectId={props.projectId} tasks={props.tasks ?? []} taskId={props.taskId}
         appointment={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
       {props.appointments.length === 0 && <p className="text-sm text-muted-foreground">Noch keine Termine angelegt.</p>}
-      <ul className="space-y-2">
+      <ul ref={list} className="space-y-2">
         {props.appointments.map((entry) => {
           const start = appointmentLocalTime(entry.startsAt);
           const end = appointmentLocalTime(entry.endsAt);
           return (
-            <li key={entry.id} id={entry.id} className="scroll-mt-6 space-y-2 rounded-lg border p-3 text-sm target:ring-2 target:ring-ring">
+            <li key={entry.id} id={entry.id} tabIndex={-1}
+              className="scroll-mt-16 space-y-2 rounded-lg border p-3 text-sm [overflow-wrap:anywhere] target:ring-2 target:ring-ring focus:ring-2 focus:ring-ring md:scroll-mt-6">
               <p className="font-medium">{entry.title}</p>
               {entry.isPersonal && <p className="text-xs text-muted-foreground">Privater Zeitblock · nur für dich</p>}
               <p className="text-muted-foreground">

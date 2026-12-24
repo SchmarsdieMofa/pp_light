@@ -82,7 +82,7 @@ export function DeleteProject(props: { projectId: string; projectKey: string; pr
         triggerVariant="destructive"
         triggerSize="sm"
         title={`„${props.projectName}“ endgültig löschen?`}
-        description={<>Zur Bestätigung das Kürzel <strong className="font-mono">{props.projectKey}</strong> eingeben.</>}
+        description={<>Alle Aufgaben, Dateien, Vorlagen und Papierkorbeinträge dieses Projekts werden endgültig gelöscht. Zur Bestätigung das Kürzel <strong className="font-mono">{props.projectKey}</strong> eingeben.</>}
         confirmLabel="Endgültig löschen"
         pending={pending}
         confirmDisabled={confirm.trim().toUpperCase() !== props.projectKey}

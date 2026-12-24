@@ -44,6 +44,9 @@ jobs:
       - name: SMTP tests
         run: npm run test:smtp
 
+      - name: Backup and restore in a disposable container
+        run: npm run test:backup
+
       - name: Production build
         run: npm run build
         env:

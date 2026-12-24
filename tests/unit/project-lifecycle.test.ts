@@ -59,6 +59,7 @@ describe("project lifecycle", () => {
 
   it("completes a project: closes open tasks, keeps the note, archives it read-only", async () => {
     const { ada, mia, p, open } = await setup();
+    const [previouslyDone] = await testDb.select().from(tasks).where(eq(tasks.statusId, p.done.id));
     await expect(completeProject(testDb, mia, p.project.id, {})).rejects.toMatchObject({ code: "FORBIDDEN" });
     await completeProject(testDb, ada, p.project.id, { note: "Gut gelaufen", closeOpenTasks: true });
 
@@ -66,8 +67,11 @@ describe("project lifecycle", () => {
     expect(row.archivedAt).not.toBeNull();
     expect(row.completedAt).not.toBeNull();
     expect(row.closingNote).toBe("Gut gelaufen");
-    const statuses = await testDb.select({ statusId: tasks.statusId }).from(tasks).where(eq(tasks.projectId, p.project.id));
-    expect(statuses.every((t) => t.statusId === p.done.id)).toBe(true);
+    const closed = await testDb.select().from(tasks).where(eq(tasks.projectId, p.project.id));
+    for (const task of closed) {
+      expect(task.statusId).toBe(p.done.id);
+      expect(task.completedAt).toEqual(task.id === previouslyDone.id ? previouslyDone.completedAt : row.completedAt);
+    }
 
     expect(await listProjectsForUser(testDb, mia)).toEqual([]);
     expect((await listArchivedProjects(testDb, mia)).map((x) => x.key)).toEqual(["LIF"]);
@@ -86,6 +90,15 @@ describe("project lifecycle", () => {
     const [row] = await testDb.select().from(projects).where(eq(projects.id, p.project.id));
     expect(row.completedAt).toBeNull();
     await expect(createTask(testDb, root, { projectId: p.project.id, title: "Neu" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("only lets one concurrent project completion write the closing report", async () => {
+    const { ada, p } = await setup();
+    const results = await Promise.allSettled(["A", "B"].map((note) =>
+      completeProject(testDb, ada, p.project.id, { note, closeOpenTasks: true }),
+    ));
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((result) => result.status === "rejected")).toMatchObject({ reason: { code: "CONFLICT" } });
   });
 
   it("lists archived projects with final progress and who may restore them", async () => {

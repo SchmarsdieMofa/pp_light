@@ -1,4 +1,6 @@
 import { LabelManager } from "@/components/projects/label-manager";
+import { TemplateManager } from "@/components/projects/template-manager";
+import { listTemplates } from "@/server/projects/templates";
 import { listFolders } from "@/server/folders/service";
 import { listProjectGroups } from "@/server/groups/project-groups";
 import { MemberManager } from "@/components/projects/member-manager";
@@ -18,13 +20,14 @@ import { listMembers, listStatuses } from "@/server/projects/service";
 export default async function SettingsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { actor, project, role, memberRole } = await loadProject(id);
-  const [columns, labels, members, projectGroupList, phases, folders] = await Promise.all([
+  const [columns, labels, members, projectGroupList, phases, folders, templates] = await Promise.all([
     listStatuses(db(), project.id),
     listLabels(db(), project.id),
     listMembers(db(), project.id),
     listProjectGroups(db(), project.id),
     listPhases(db(), project.id),
     listFolders(db(), actor),
+    listTemplates(db(), actor, project.id),
   ]);
   const canManage = can(actor, "project.update", projectCtx(role));
   const canManageMembers = can(actor, "project.manageMembers", projectCtx(role));
@@ -37,6 +40,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
     { id: "phasen", label: "Phasen" },
     { id: "labels", label: "Labels" },
     { id: "mitglieder", label: "Mitglieder" },
+    ...(canSteer ? [{ id: "vorlagen", label: "Vorlagen" }] : []),
     ...(canSteer ? [{ id: "projektstatus", label: "Projektstatus" }] : []),
   ];
 
@@ -73,6 +77,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ id: s
 
       {canSteer && (
         <>
+          <SettingsSection id="vorlagen" title="Meine Projektvorlagen" description="Speichere Spalten, Phasen, Labels und Aufgaben inklusive Beschreibungen, Checklisten und Abhängigkeiten. Mitglieder, Kommentare, Dateien und Termine bleiben im Originalprojekt.">
+            <TemplateManager projectId={project.id} name={project.name} templates={templates} />
+          </SettingsSection>
           <SettingsSection id="projektstatus" title="Projektstatus" description="Projekt zum Ende bringen oder ruhen lassen.">
             <ProjectLifecycle
               projectId={project.id}

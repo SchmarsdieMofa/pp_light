@@ -59,3 +59,16 @@ test("shows due tasks of several projects, filters them and reschedules by drag 
   await page.getByRole("link", { name: "Liste" }).click();
   await expect(page.getByRole("region", { name: "Freitag, 18. Januar 2030" })).toContainText("Angebot senden");
 });
+
+test("only today's agenda includes overdue tasks outside the selected period", async ({ page }) => {
+  await login(page);
+  const board = await createProjectViaUi(page, "Agenda Rückblick", "arb");
+  await addTaskWithDue(page, board, "Alte Anfrage prüfen", "2020-06-08");
+  const task = page.getByRole("link", { name: /Alte Anfrage prüfen/ });
+  await page.goto("/calendar?view=list");
+  await expect(page.getByRole("region", { name: "Überfällig" })).toContainText("Alte Anfrage prüfen");
+  await page.goto("/calendar?view=list&date=2020-06-01");
+  await expect(task).toBeVisible();
+  await page.goto("/calendar?view=list&date=2020-07-01");
+  await expect(task).toHaveCount(0);
+});

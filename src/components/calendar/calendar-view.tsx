@@ -3,6 +3,7 @@
 import { Checkbox } from "@/components/ui/checkbox";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Filter, List, LockKeyhole, Rows3, Search, X } from "lucide-react";
 import { DayView } from "@/components/calendar/day-view";
+import { FeedDialog } from "./feed-dialog";
 import { DatePicker } from "@/components/ui/date-picker";
 import type { AppointmentRow } from "@/server/appointments/service";
 import type { MyWorkTask } from "@/server/my-work/service";
@@ -26,6 +27,7 @@ type Project = { id: string; name: string; key: string };
 const MONTH_CHIPS = 3;
 
 export function CalendarView(props: {
+  feed: { includePrivate: boolean } | null;
   view: CalendarViewMode;
   anchor: string;
   today: string;
@@ -105,6 +107,7 @@ export function CalendarView(props: {
             <Link href={href({ date: nextDate })} aria-label="Weiter" className={navButton}><ChevronRight className="size-4" /></Link>
           </nav>
           <h1 className="text-xl font-semibold tabular-nums">{title}</h1>
+          <FeedDialog settings={props.feed} />
         </div>
         <nav aria-label="Ansicht" className="flex items-center gap-1 rounded-lg border bg-background p-1">
           {([["day", "Tag", Clock3], ["month", "Monat", CalendarDays], ["week", "Woche", Rows3], ["list", "Liste", List]] as const).map(([mode, label, Icon]) => (
@@ -303,7 +306,7 @@ function TaskChip({ task, colorOf, today, detailed }: { task: CalendarTask; deta
   return (
     <Link
       href={task.appointmentHref ?? taskHref(task.id)}
-      scroll={false}
+      scroll={!!task.appointmentHref}
       draggable={task.canEdit}
       onDragStart={(event) => {
         event.dataTransfer.setData(TASK_MIME, task.id);
@@ -486,7 +489,7 @@ function AgendaGroup(props: { heading: string; tasks: CalendarTask[]; day?: stri
           <li key={task.id}>
             <Link
               href={task.appointmentHref ?? taskHref(task.id)}
-              scroll={false}
+              scroll={!!task.appointmentHref}
               draggable={task.canEdit}
               onDragStart={(event) => {
                 event.dataTransfer.setData(TASK_MIME, task.id);

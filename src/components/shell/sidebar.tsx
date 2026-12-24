@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, CalendarDays, ChevronRight, Folder as FolderIcon, FolderKanban, Home, Pin, Search, Settings2 } from "lucide-react";
+import { Archive, CalendarDays, ChartNoAxesColumn, ChevronRight, Folder as FolderIcon, FolderKanban, Home, Pin, Search, Settings2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useState, useSyncExternalStore } from "react";
@@ -10,7 +10,7 @@ import { OPEN_PALETTE_EVENT } from "@/components/shell/command-center";
 import { FolderDialog } from "@/components/folders/folder-dialog";
 import { NewFolderButton } from "@/components/folders/new-folder-button";
 import { PinButton } from "@/components/projects/pin-button";
-import { NewProjectDialog } from "@/components/projects/new-project-dialog";
+import { NewProjectDialog, type TemplateOption } from "@/components/projects/new-project-dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { ProjectRole } from "@/lib/enums";
 import { cn } from "@/lib/utils";
@@ -32,7 +32,7 @@ export type SidebarFolder = { id: string; name: string; role: ProjectRole };
 const navItem = "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent";
 const navActive = "bg-accent font-medium";
 
-export function Sidebar({ user, projects, folders, initialUnread }: { user: { name: string; email: string }; projects: SidebarProject[]; folders: SidebarFolder[]; initialUnread: number }) {
+export function Sidebar({ user, projects, folders, initialUnread, templates }: { user: { name: string; email: string }; projects: SidebarProject[]; folders: SidebarFolder[]; initialUnread: number; templates: TemplateOption[] }) {
   const pathname = usePathname();
   return (
     <aside className="sticky top-0 flex h-svh w-60 shrink-0 flex-col border-r bg-muted/30">
@@ -41,6 +41,9 @@ export function Sidebar({ user, projects, folders, initialUnread }: { user: { na
         <nav aria-label="Hauptnavigation" className="flex flex-col gap-1 px-2 pb-2">
           <Link href="/" className={cn(navItem, pathname === "/" && navActive)}>
             <Home className="size-4" /> Start
+          </Link>
+          <Link href="/dashboard" className={cn(navItem, pathname === "/dashboard" && navActive)}>
+            <ChartNoAxesColumn className="size-4" /> Dashboard
           </Link>
           <Link href="/projects" className={cn(navItem, pathname === "/projects" && navActive)}>
             <FolderKanban className="size-4" /> Projektübersicht
@@ -58,13 +61,16 @@ export function Sidebar({ user, projects, folders, initialUnread }: { user: { na
           </Link>
           <NotificationLink initialUnread={initialUnread} />
           <SidebarProjects projects={projects} folders={folders} pathname={pathname} />
-          <NewProjectDialog listen folders={folders} />
+          <NewProjectDialog listen folders={folders} templates={templates} />
           <NewFolderButton />
         </nav>
       </ScrollArea>
       <div className="flex flex-col gap-1 border-t p-2">
         <Link href="/projects/archive" className={cn(navItem, pathname === "/projects/archive" && navActive)}>
           <Archive className="size-4" /> Archiv
+        </Link>
+        <Link href="/trash" className={cn(navItem, pathname === "/trash" && navActive)}>
+          <Trash2 className="size-4" /> Papierkorb
         </Link>
         <UserMenu user={user} />
       </div>

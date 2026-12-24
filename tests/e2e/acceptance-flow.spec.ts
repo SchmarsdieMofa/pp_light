@@ -5,7 +5,7 @@ import { mailOutbox } from "../../src/server/db/schema";
 import { openMailBody } from "../../src/server/mail/crypto";
 import { sendMail } from "../../src/server/mail/service";
 import { E2E_DATABASE_URL } from "../helpers/test-env";
-import { closeTask, createProjectViaUi, dragTo, ganttBar, ganttDayWidth, ganttRow, login, choose } from "./fixtures";
+import { closeTask, createProjectViaUi, dragTo, ganttBar, ganttDayWidth, ganttRow, login, choose, positionGanttBar } from "./fixtures";
 import { formatDate } from "../../src/lib/dates";
 
 test.setTimeout(180_000);
@@ -122,10 +122,7 @@ test("invitation through Mailpit to project planning and an inbox mention", asyn
     await page.goto(board.replace(/\/board$/, "/gantt"));
     const day = await ganttDayWidth(page);
     const bar = ganttBar(page, "ABF-1 Ausgang");
-    // The initial timeline can clip an earlier task behind the tree pane.
-    await bar.scrollIntoViewIfNeeded();
-    const box = await bar.boundingBox();
-    if (!box) throw new Error("Gantt-Balken nicht sichtbar");
+    const box = await positionGanttBar(bar);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 + 4 * day, box.y + box.height / 2, { steps: 20 });

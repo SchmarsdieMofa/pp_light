@@ -51,6 +51,8 @@ test("filters my work, saves my order and plans private blocks in an hourly day 
   await expect(work.getByRole("listitem")).toHaveCount(3);
   await work.getByRole("button", { name: "PDP-3 nach oben", exact: true }).click();
   await expect(work.getByRole("listitem").nth(1)).toContainText("Rechnung");
+  // The list reorders optimistically. Wait for the save to finish before reloading.
+  await expect(work.getByRole("button", { name: "PDP-3 nach unten", exact: true })).toBeEnabled();
   await page.reload();
   await expect(work.getByRole("listitem").nth(1)).toContainText("Rechnung");
 

@@ -32,8 +32,8 @@ function steps(firstName: string, role: GlobalRole): Step[] {
       title: "Meine Arbeit",
       text: (
         <>
-          Die Startseite zeigt deine Aufgaben nach Fälligkeit. Mit einem Klick abhaken, auf heute oder morgen schieben – und mit{" "}
-          <Kbd>C</Kbd> schnell eine neue Aufgabe für dich erfassen.
+          Die Startseite zeigt deine Aufgaben nach Fälligkeit. Mit <Kbd>C</Kbd> erfasst du eine neue Aufgabe.
+          Im Dashboard siehst du die nächsten sieben Tage. Gelöschte Aufgaben bleiben 30 Tage im Papierkorb.
         </>
       ),
     },
@@ -42,22 +42,22 @@ function steps(firstName: string, role: GlobalRole): Step[] {
       title: "Projekte: Board, Gantt, Liste",
       text: (
         <>
-          Jedes Projekt hat drei Sichten auf dieselben Aufgaben, umschalten mit <Kbd>1</Kbd> <Kbd>2</Kbd> <Kbd>3</Kbd>. Ein Klick auf
-          eine Aufgabe öffnet sie direkt über der Ansicht; <Kbd>Esc</Kbd> schließt sie wieder.
+          Mit <Kbd>1</Kbd> <Kbd>2</Kbd> <Kbd>3</Kbd> wechselst du zwischen Board, Gantt und Liste. <Kbd>4</Kbd> öffnet die Fragen.
+          Ein Klick auf eine Aufgabe öffnet die Details. Mit <Kbd>Esc</Kbd> schließt du sie wieder.
         </>
       ),
     },
     {
       icon: CalendarDays,
       title: "Kalender",
-      text: "Alle Fälligkeiten aus deinen Projekten als Monat, Woche oder Liste. Einen Termin verschiebst du, indem du ihn auf einen anderen Tag ziehst.",
+      text: "Ziehe eine Aufgabe auf einen anderen Tag, um die Fälligkeit zu ändern. In der Tagesansicht planst du private Zeitblöcke für deine Aufgaben. Die Fälligkeit bleibt dabei gleich.",
     },
     {
       icon: Search,
       title: "Suche und Tastenkürzel",
       text: (
         <>
-          <Kbd>Strg</Kbd> + <Kbd>K</Kbd> (Mac: <Kbd>⌘</Kbd> + <Kbd>K</Kbd>) findet Aufgaben und Projekte von überall. <Kbd>?</Kbd> zeigt
+          <Kbd>Strg</Kbd> + <Kbd>K</Kbd> (Mac: <Kbd>⌘</Kbd> + <Kbd>K</Kbd>) findet Aufgaben, Projekte, Fragen und Termine. <Kbd>?</Kbd> zeigt
           alle Tastenkürzel – dort kannst du auch diese Einführung wieder öffnen.
         </>
       ),
@@ -120,7 +120,7 @@ export function WelcomeDialog(props: { name: string; role: GlobalRole; onboarded
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/40 supports-backdrop-filter:backdrop-blur-[2px]" />
         <Dialog.Popup
           aria-label="Einführung"
-          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[92svh] flex-col rounded-t-2xl border bg-background p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 shadow-2xl outline-none sm:inset-x-auto sm:bottom-auto sm:top-[22svh] sm:left-1/2 sm:w-[min(28rem,calc(100%-2rem))] sm:-translate-x-1/2 sm:rounded-xl"
+          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[92svh] flex-col overflow-y-auto rounded-t-2xl border bg-background p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl focus-visible:ring-2 focus-visible:ring-ring sm:inset-x-auto sm:bottom-auto sm:top-[22svh] sm:left-1/2 sm:max-h-[76svh] sm:w-[min(28rem,calc(100%-2rem))] sm:-translate-x-1/2 sm:rounded-xl sm:pb-6"
           onKeyDown={(event) => {
             if (event.key === "ArrowRight" && !last) setIndex(index + 1);
             else if (event.key === "ArrowLeft" && index > 0) setIndex(index - 1);
@@ -156,7 +156,7 @@ export function WelcomeDialog(props: { name: string; role: GlobalRole; onboarded
             {all.map((s, i) => (
               <span
                 key={s.title}
-                className={cn("h-1.5 rounded-full transition-all", i === index ? "w-5 bg-foreground" : "w-1.5 bg-muted-foreground/30")}
+                className={cn("h-1.5 rounded-full motion-safe:transition-[width,background-color]", i === index ? "w-5 bg-foreground" : "w-1.5 bg-muted-foreground/30")}
               />
             ))}
           </div>

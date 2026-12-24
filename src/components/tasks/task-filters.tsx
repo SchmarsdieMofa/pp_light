@@ -1,6 +1,7 @@
 "use client";
 
 import { Checkbox } from "@/components/ui/checkbox";
+import { ExportDialog } from "./export-dialog";
 import { Select } from "@/components/ui/select";
 import { Search, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -17,6 +18,7 @@ const FILTER_KEYS = ["status", "phase", "assignee", "label", "priority", "q"] as
 
 /** Search (live, no Enter needed), filters and grouping – all kept in the URL. */
 export function TaskFilters(props: {
+  exportProjectId?: string;
   statuses: Option[];
   phases: Option[];
   members: Option[];
@@ -98,7 +100,8 @@ export function TaskFilters(props: {
           <X className="size-3.5" /> Zurücksetzen
         </button>
       )}
-      <div className="ml-auto flex items-center gap-3">
+      <div className="ml-auto flex flex-wrap items-center gap-3">
+        {props.exportProjectId && <ExportDialog projectId={props.exportProjectId} count={props.count} />}
         <span className="text-sm text-muted-foreground" aria-live="polite">
           {props.count} {props.count === 1 ? "Aufgabe" : "Aufgaben"}
         </span>

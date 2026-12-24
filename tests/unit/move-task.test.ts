@@ -57,6 +57,14 @@ describe("moveTask", () => {
     expect(await board(project.id)).toEqual(["A:Offen", "C:Offen", "B:Offen"]);
   });
 
+  it("can insert between a parent and subtask with colliding positions", async () => {
+    const { ada, project, a, b, open } = await setup();
+    const child = await createTask(testDb, ada, { projectId: project.id, title: "Kind", parentId: a.id });
+    await testDb.update(tasks).set({ position: a.position }).where(eq(tasks.id, child.id));
+    await moveTask(testDb, ada, b.id, { statusId: open.id, afterId: a.id, beforeId: child.id });
+    expect(await board(project.id)).toEqual(["A:Offen", "B:Offen", "Kind:Offen", "C:Offen"]);
+  });
+
   it("keeps both moves valid when two people move cards at the same time", async () => {
     const { ada, project, a, b, c, open } = await setup();
     const results = await Promise.allSettled([

@@ -25,6 +25,7 @@ export const updateTaskSchema = z
     priority: z.enum(TASK_PRIORITIES),
     startDate: isoDate.nullable(),
     dueDate: isoDate.nullable(),
+    recurrence: z.enum(["daily", "weekly", "monthly", "yearly"]).nullable(),
   })
   .partial();
 export type TaskPatch = z.input<typeof updateTaskSchema>;

@@ -78,23 +78,82 @@ Admins starten ein Backup auch in der Weboberfläche: Zahnrad → Einstellungen 
 ```bash
 docker compose exec backup sh /backup.sh now         # sofort sichern (Kommandozeile)
 docker compose logs backup                           # letzte Läufe
+docker compose exec backup sh /backup.sh verify 2026-10-02_0200  # Lesbarkeit prüfen
 ```
 
 Die Sicherungen enthalten alle Daten im Klartext: `./backups` vor fremdem Zugriff schützen und zusätzlich auf ein anderes Gerät kopieren – eine Sicherung auf demselben Server hilft bei einem Plattendefekt nicht.
 
-**Wiederherstellen** (ersetzt alle aktuellen Daten):
+Bei mehreren Sicherungen in derselben Minute erhalten weitere Ordner die Endung `_2`, `_3` usw. Verwende für `verify` und `restore` den vollständigen Ordnernamen. `verify` liest Dump und Dateiarchiv ohne Änderungen an der Anwendung. Ein Probelauf in einer getrennten Umgebung prüft zusätzlich, ob sich die Daten tatsächlich wieder einspielen lassen.
+
+**Wiederherstellen** ersetzt alle aktuellen Daten. Plane zusätzlich Platz für die entpackten Anhänge und eine zweite Datenbank ein. Beende weitere Datenbankverbindungen und stoppe auch den Backup-Dienst, damit währenddessen keine Sicherung startet.
 
 ```bash
-docker compose stop app worker
-docker compose exec backup sh /backup.sh restore 2026-10-02_0200   # Ordnername aus ./backups
-docker compose start app worker
+docker compose stop app worker backup
+docker compose run --rm --no-deps backup restore 2026-10-02_0200
+# Erst nach der Erfolgsmeldung
+docker compose start app worker backup
 ```
 
-Die Datenbank wird zuerst vollständig in eine neue Datenbank eingespielt und erst danach gegen die alte getauscht – bricht das Einspielen ab, bleiben die aktuellen Daten unverändert.
+Das Skript entpackt die Anhänge in ein temporäres Verzeichnis und lädt den Dump in eine neue Datenbank. Schlägt einer dieser Schritte fehl, bleiben die bisherigen Daten erhalten. Anschließend tauscht es die Datenbanken in einer Transaktion und verschiebt die Dateien. Datenbank und Dateisystem wechseln getrennt. Bei einem Fehler während des Verschiebens die Dienste gestoppt lassen und die bisherige Datenbank `pp_previous_…` sowie das Verzeichnis `/uploads/.restore.…` im Upload-Volume prüfen.
 
 ### Funktionen
 
-Nach der ersten Anmeldung führt eine kurze Einführung durch die wichtigsten Funktionen; sie lässt sich über `?` oder Einstellungen → Mein Konto wieder öffnen. Die Startseite „Meine Arbeit“ zeigt zugewiesene Aufgaben nach Fälligkeit, lässt sie mit einem Klick abschließen (mit „Rückgängig“), direkt auf heute oder morgen verschieben und neue Aufgaben für dich selbst schnell erfassen. Die Projektübersicht unter `/projects` zeigt alle aktiven Projekte, auf die du Zugriff hast (auch Admins sehen nur Projekte, in denen sie Mitglied sind), mit Suche sowie offenen und überfälligen Aufgaben. Der Kalender unter `/calendar` zeigt die Fälligkeiten aller deiner Projekte als Monat, Woche oder Liste – filterbar nach Projekt, eigenen und erledigten Aufgaben; per Drag & Drop verschiebst du einen Termin auf einen anderen Tag. Datumsfelder nehmen getippte Daten wie `15.1.` an oder öffnen einen Kalender mit Schnellwahl. Unteraufgaben lassen sich bis zu fünf Ebenen tief verschachteln und tragen hierarchische Nummern (`WB-1`, `WB-1.1`, `WB-1.1.1`); sie erscheinen auch in Board und Liste (mit Verweis auf die Elternaufgabe), und die Suche findet sie über ihre Nummer. Beim Hinzufügen von Mitgliedern schlägt das Feld Personen erst beim Tippen vor; der Knopf daneben öffnet eine größere Suche. Admins stellen unter Einstellungen → „Gruppen“ Teams zusammen; wer ein Projekt verwaltet, nimmt eine ganze Gruppe als Mitglied (Rolle Mitglied oder Gast, nie Owner) ins Projekt auf. Die Gruppe steht in den Projekteinstellungen und gilt dauerhaft: Wer später in die Gruppe kommt, hat sofort Zugang, wer geht, verliert ihn (samt Zuweisungen). Direkte Mitgliedschaft und Gruppe zusammen ergeben die höchste Rolle. Eine neue Abhängigkeit zeigt vorher an, welche Aufgaben sich dadurch verschieben würden. In den Projekteinstellungen speichern sich Änderungen beim Verlassen eines Feldes; dort schließt du ein Projekt über ein Abschluss-Review ab (Kennzahlen, offene Aufgaben, Abschlussnotiz), archivierst es ohne Bericht oder löschst es endgültig (Bestätigung per Kürzel). Archivierte und abgeschlossene Projekte sind schreibgeschützt, stehen unter „Archiv“ (`/projects/archive`) und lassen sich von Owners wiederherstellen. `Strg+K` (Mac: `⌘+K`) öffnet die Suche nach Aufgaben und Projekten. `?` zeigt alle Tastenkürzel; `C` fokussiert die Schnell-Eingabe und `1`/`2`/`3` wechseln im Projekt zwischen Board, Gantt und Liste. Die Liste gruppiert Aufgaben nach Status (Erledigtes eingeklappt), hakt sie per Checkbox ab oder öffnet sie wieder und sucht schon beim Tippen. Ein Klick auf eine Aufgabe öffnet sie als Overlay über der aktuellen Ansicht; `Esc`, ein Klick daneben oder „Schließen“ führen zurück. Auf dem Handy öffnet der Menü-Button die Navigation; Board und Aufgaben-Overlay sind ebenfalls mobil bedienbar. Die Inbox ist unter `/inbox`. Das Zahnrad unten in der Seitenleiste öffnet die Einstellungen (Profil, Passwort, Darstellung) und für Admins die Nutzerverwaltung. Es gibt drei globale Rollen: **Mitglied** (arbeitet in Projekten), **Manager** (lädt Mitglieder ein, deaktiviert und aktiviert Mitglieder-Konten und pflegt Gruppen – Rollen vergeben, Admins und andere Manager ändern sowie Backups und Server-Einstellungen bleiben Admins vorbehalten) und **Admin**. Auch Admins und Manager sehen Projekte nur als Mitglied.
+Nach der ersten Anmeldung führt eine kurze Einführung durch die wichtigsten Funktionen. Über `?` oder Einstellungen → Mein Konto lässt sie sich wieder öffnen.
+
+#### Meine Arbeit und Kalender
+
+„Meine Arbeit“ zeigt deine offenen Aufgaben. Du kannst sie nach Projekt, Label, Priorität und Zeitraum filtern, durchsuchen und in eine persönliche Reihenfolge bringen. Die Reihenfolge auf dem Board bleibt dabei gleich. In Projekten mit Schreibzugriff kannst du Aufgaben abschließen, über „Rückgängig“ wieder öffnen und die Fälligkeit ändern. Die Schnelleingabe legt eine Aufgabe in der ersten offenen Spalte an und weist sie dir zu.
+
+Der Kalender unter `/calendar` zeigt Aufgaben und Termine als Tag, Woche, Monat oder Liste. Ziehe eine Aufgabe auf einen anderen Tag, um ihre Fälligkeit zu ändern. Datumsfelder nehmen Eingaben wie `15.1.` an. Die Liste ab heute enthält zusätzlich überfällige offene Aufgaben.
+
+In der Tagesansicht oder über das Uhrensymbol bei einer eigenen Aufgabe kannst du private Zeitblöcke planen, auch über Mitternacht hinweg. Sie ändern die Fälligkeit der Aufgabe nicht. Projekttermine sehen alle Projektmitglieder, private Zeitblöcke nur du. Wird die verknüpfte Aufgabe endgültig gelöscht, entfallen auch ihre Termine und Zeitblöcke.
+
+#### Dashboard und wiederkehrende Aufgaben
+
+Das **Dashboard** unter `/dashboard` zeigt dir deine offenen Aufgaben je Projekt und die nächsten Fristen. Die Kennzahlen öffnen jeweils die passende Liste. Die Balken für die nächsten sieben Tage zeigen die durch eigene Termine und Zeitblöcke belegte Zeit. Überschneidungen zählen nur einmal. Über einen Tag gelangst du zur Tagesansicht.
+
+Im Aufgabenfenster kannst du unter **Wiederholt** einen täglichen, wöchentlichen, monatlichen oder jährlichen Rhythmus wählen. Wenn du die Aufgabe erledigst, entsteht genau eine neue offene Aufgabe. Der nächste Termin folgt der bisherigen Fälligkeit. War kein Datum gesetzt, beginnt die Berechnung beim Abschluss oder einem späteren Startdatum. Die App überspringt verstrichene Termine. Ein Monatsende bleibt ein Monatsende.
+
+Die Folgeaufgabe übernimmt Beschreibung, Dauer, Zuständige, Priorität, Phase, Labels und eine zurückgesetzte Checkliste. Unteraufgaben, Anhänge, Kommentare, Termine und Abhängigkeiten werden nicht kopiert. Bei einer wiederkehrenden Unteraufgabe entsteht die Folgeaufgabe unter derselben übergeordneten Aufgabe. Die Wiederholung wandert auf die Folgeaufgabe. Dort beendest du sie mit „Nie“. Das Wiederöffnen des Vorgängers lässt die Folgeaufgabe bestehen. Beim Abschluss des gesamten Projekts werden keine Folgeaufgaben angelegt.
+
+#### Papierkorb
+
+Gelöschte Aufgaben landen mit ihren Unteraufgaben, Kommentaren, Anhängen, Checklisten, Terminen und Zeitblöcken für **30 Tage** im Papierkorb unter `/trash`. Mitglieder mit Schreibzugriff können sie wiederherstellen. Archivierte Projekte musst du zunächst wieder öffnen. Bei getrennt gelöschten Teilbäumen stellst du die übergeordnete Aufgabe zuerst wieder her.
+
+Bei der Wiederherstellung bleiben die Aufgabennummern erhalten. Die Aufgaben werden hinten in der jeweiligen Spalte eingefügt. Fehlende Spalten ersetzt die App nach Möglichkeit durch eine Spalte mit demselben Erledigungsstatus. Entfallene Phasen, Labels und Mitgliedschaften sowie ungültige Abhängigkeiten werden ausgelassen. Der Worker räumt abgelaufene Einträge und deren Dateien stündlich auf. Wer ein ganzes Projekt endgültig löscht, entfernt sofort auch seinen Papierkorb und seine Vorlagen.
+
+#### Vorlagen und Export
+
+Als Owner kannst du in den **Projekteinstellungen → Vorlagen** den aktuellen Stand speichern. Unter **Neues Projekt → Projektvorlage** wählst du eine eigene Vorlage und einen Projektstart. Dieser entspricht dem frühesten Datum aus Aufgaben und Phasen. Alle anderen Daten verschieben sich um denselben Abstand. Die Vorlage enthält Spalten, Phasen, Meilensteine, Labels, Aufgaben samt Beschreibungen, Wiederholungen, Unteraufgaben, Checklisten und Abhängigkeiten. Alle Aufgaben beginnen in der ersten offenen Spalte. Mitglieder, Zuweisungen, Dateien, Kommentare, Verlauf und Termine bleiben im Originalprojekt. Zugriff auf die Vorlage hast du, solange du Owner des Quellprojekts bist.
+
+In der **Projektliste → Export** lädst du wahlweise die aktuelle gefilterte Liste oder alle Aufgaben des Projekts einschließlich erledigter Aufgaben herunter. Excel-Dateien enthalten einen Tabellenfilter und Datumsfelder. CSV-Dateien verwenden UTF-8 und Semikolon als Trennzeichen. Der Export enthält auch Beschreibungen und Namen der Zuständigen.
+
+#### Kalender abonnieren
+
+Unter **Kalender → iCal-Abo** erzeugst du einen persönlichen Link. Kopiere ihn direkt nach dem Erstellen und füge ihn in deiner Kalender-App als Kalenderabonnement per URL ein. Die App zeigt den Link nur einmal an. Wer ihn kennt, kann alle enthaltenen Einträge ohne Anmeldung lesen. Verwende HTTPS und schütze die URL auch in Zugriffsprotokollen.
+
+Das Abo enthält die gemeinsamen Termine deiner aktiven Projekte sowie deine offenen Aufgaben mit Fälligkeit als ganztägige Einträge. Eigene private Zeitblöcke sind optional. Jeder Abruf prüft Kontostatus, Sitzungsversion und aktuelle Projektzugriffe. „Link ersetzen“ und „Link widerrufen“ sperren die bisherige Adresse. Wann bereits geladene Einträge aktualisiert werden, bestimmt die Kalender-App.
+
+#### Suche und Tastenkürzel
+
+`Strg+K` (Mac `⌘+K`) öffnet die Suche in deinen aktiven Projekten. Mit ↑ und ↓ wählst du einen Treffer, mit Enter öffnest du ihn.
+
+- **Aufgaben** findest du über Titel, Beschreibung oder Nummer. Eine genaue Referenz wie `WB-1.2` steht vor Treffern, die diese Nummer nur im Text enthalten.
+- **Projekte** findest du über Name oder Kürzel.
+- **Fragen** findest du über den Titel oder die Zusammenfassung der Entscheidung.
+- **Termine und eigene Zeitblöcke** findest du über Titel oder Ort.
+
+`?` zeigt die Tastenkürzel. `C` fokussiert die Schnelleingabe. Im Projekt wechseln `1`, `2`, `3` und `4` zwischen Board, Gantt, Liste und Fragen.
+
+#### Projekte und Zugriff
+
+Die Projektübersicht unter `/projects` zeigt aktive Projekte mit offenen und überfälligen Aufgaben. Die Liste gruppiert Aufgaben nach Status und sucht schon beim Tippen. Unteraufgaben lassen sich bis zu fünf Ebenen tief verschachteln. Eine neue Abhängigkeit zeigt vorher an, welche Aufgaben sich verschieben würden. Ein Klick auf eine Aufgabe öffnet die Details über der aktuellen Ansicht. Mit `Esc`, einem Klick daneben oder „Schließen“ kehrst du zurück. Auf dem Handy öffnet der Menü-Button die Navigation.
+
+Projekteinstellungen speichern Änderungen beim Verlassen eines Feldes. Owner können ein Projekt mit Abschlussbericht abschließen, ohne Bericht archivieren oder nach Bestätigung per Kürzel endgültig löschen. Archivierte und abgeschlossene Projekte sind schreibgeschützt. Owner können sie unter `/projects/archive` wiederherstellen.
+
+Die Inbox ist unter `/inbox`. Das Zahnrad in der Seitenleiste öffnet die Einstellungen für Profil, Passwort, Darstellung und Benachrichtigungen. Mitglieder arbeiten in Projekten. Manager können Mitglieder einladen, deren Konten deaktivieren und aktivieren und Gruppen pflegen. Rollenvergabe, Änderungen an Admin- und Managerkonten, Backups und Servereinstellungen bleiben Admins vorbehalten.
+
+Beim Hinzufügen von Mitgliedern schlägt das Feld Personen beim Tippen vor. Der Knopf daneben öffnet eine größere Suche. Gruppen können als Mitglied oder Gast aufgenommen werden. Wer später in die Gruppe kommt, erhält sofort Zugang. Wer den Zugang verliert, verliert auch seine Zuweisungen. Bei mehreren Zugangswegen zählt die höchste Rolle. Auch Admins und Manager sehen Projekte nur als Mitglied.
 
 ### Mail, SSO und Anmeldeschutz
 
@@ -168,6 +227,10 @@ Caddy erhält ausdrücklich leere Proxy-Variablen und verbindet sich direkt mit 
 
 Voraussetzung: Node 24, Docker.
 
+Die Schrift Inter ist über `@fontsource-variable/inter` lokal eingebunden. Nach der Installation der Pakete benötigt der Build keinen Zugriff auf Google Fonts.
+
+**Achtung bei Testdatenbanken.** Vitest und Playwright leeren alle Tabellen im Schema `public`. Verwende ausschließlich separate, entbehrliche Datenbanken. Bei eigenen Verbindungen über `TEST_DATABASE_URL` und `E2E_DATABASE_URL` muss der Datenbankname auf `_test` beziehungsweise `_e2e` enden. Die Entwicklungsumgebung legt `pp_light_test` und `pp_light_e2e` beim ersten Start von PostgreSQL an.
+
 ```bash
 npm install
 docker compose -f docker-compose.dev.yml up -d postgres mailpit  # Postgres (inkl. Test-DBs) + Mailpit (http://localhost:8025)
@@ -175,8 +238,10 @@ cp .env.example .env.local                        # AUTH_SECRET wie oben setzen
 npm run db:migrate
 npm run seed:admin -- --email admin@example.com --name "Ada Admin" --password admin-passwort-123
 npm run dev                                       # http://localhost:3000
-docker compose -f docker-compose.dev.yml up -d --build worker  # Mail- und Reminder-Worker
+docker compose -f docker-compose.dev.yml up -d --build worker  # Mail, Erinnerungen und Papierkorb
 ```
+
+Die Migration `0022_planning_tools` ergänzt Wiederholungen, Papierkorb, Vorlagen und Kalender-Abos. Beim Start des Docker-App-Containers werden ausstehende Migrationen automatisch eingespielt. Bei lokaler Ausführung nach dem Update `npm run db:migrate` ausführen. App und Worker benötigen denselben Upload-Ordner. In der Entwicklungsumgebung verwendet der Docker-Worker dafür `./data/uploads`. Bei einem abweichenden lokalen `UPLOAD_DIR` die Bind-Mount-Quelle in `docker-compose.dev.yml` entsprechend anpassen.
 
 Für eine lokale Vorschau mit vier Beispielaufgaben:
 
@@ -189,6 +254,7 @@ Dann unter <http://localhost:3000> als `demo@pp-light.local` anmelden. Das Demo-
 | Befehl | Zweck |
 |---|---|
 | `npm test` | Unit- und Integrationstests (Vitest, gegen DB `pp_light_test`) |
+| `npm run test:backup` | Sicherung und Wiederherstellung samt beschädigten Archiven in einem isolierten Docker-Container |
 | `npm run test:e2e` | Browser-Tests (Playwright, Port 3100, DB `pp_light_e2e`, Mailpit auf Port 8025). Die Vorschau auf Port 3000 kann weiterlaufen. |
 | `npm run typecheck` / `npm run lint` | Statische Prüfung |
 | `npm run test:smtp` | SMTP-Modi, TLS und Diagnose gegen lokale Testserver, ohne Datenbank |

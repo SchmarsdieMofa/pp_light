@@ -37,6 +37,8 @@ function fieldChange(field: string, value: unknown, lookup: ActivityLookup): str
       return `Phase ${name(lookup.phases, before)} → ${name(lookup.phases, after)}`;
     case "description":
       return "Beschreibung";
+    case "recurrence":
+      return "Wiederholung";
     default:
       return null;
   }
@@ -55,6 +57,10 @@ function span(dates: unknown): string {
 /** Human-readable German line for one activity entry; null hides entries that would only repeat others. */
 export function describeActivity(action: string, diff: Diff, lookup: ActivityLookup): string | null {
   switch (action) {
+    case "task.restored":
+      return "Aufgabe wiederhergestellt";
+    case "task.repeated":
+      return `Folgeaufgabe ${diff.path} angelegt`;
     case "task.created":
       return "hat die Aufgabe angelegt";
     case "subtask.created":

@@ -3,9 +3,16 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { projects, statuses, users } from "@/server/db/schema";
 import { byPosition } from "@/server/db/order";
 import { resetDb, testDb } from "../helpers/db";
+import { truncateAll } from "../helpers/truncate";
 
 describe("database schema", () => {
   beforeEach(resetDb);
+
+  it("refuses to truncate another suite's database before touching its data", async () => {
+    await testDb.insert(users).values({ email: "keep@example.com", name: "Keep" });
+    await expect(truncateAll(testDb.$client, "e2e")).rejects.toThrow("_e2e");
+    expect(await testDb.select().from(users)).toHaveLength(1);
+  });
 
   it("stores a user with defaults", async () => {
     const [user] = await testDb

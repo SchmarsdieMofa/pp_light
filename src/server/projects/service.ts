@@ -1,9 +1,11 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
+import { todayInZone } from "@/lib/dates";
+import { applyTemplate } from "./templates";
 import { z } from "zod";
 import type { ProjectRole } from "@/lib/enums";
 import { createProjectSchema, type CreateProjectInput } from "@/lib/schemas/project";
-import type { DB } from "@/server/db/client";
+import type { DB, Executor } from "@/server/db/client";
 import { byPosition } from "@/server/db/order";
 import { folderAccess, projectAccess, projectGroups, projectMembers, projects, statuses, tasks, userGroupMembers, userGroups, users } from "@/server/db/schema";
 import { DomainError, isUniqueViolation } from "@/server/errors";
@@ -36,6 +38,10 @@ export async function createProject(db: DB, actor: Actor, rawInput: CreateProjec
         .values({ name: input.name, key: input.key, description: input.description, folderId: input.folderId ?? null, createdBy: actor.id })
         .returning();
       await tx.insert(projectMembers).values({ projectId: project.id, userId: actor.id, role: "owner" });
+      if (input.templateId) {
+        await applyTemplate(tx, actor, project.id, input.templateId, input.templateStart ?? todayInZone());
+        return project;
+      }
       const positions = generateNKeysBetween(null, null, DEFAULT_STATUSES.length);
       await tx
         .insert(statuses)
@@ -87,7 +93,7 @@ export async function listProjectOverview(db: DB, actor: Actor, today: string) {
 }
 
 /** Project plus the actor's role in it; null if it does not exist or the actor may not see it. */
-export async function getProjectForUser(db: DB, actor: Actor, projectId: string): Promise<ProjectAccess | null> {
+export async function getProjectForUser(db: Executor, actor: Actor, projectId: string): Promise<ProjectAccess | null> {
   if (!z.uuid().safeParse(projectId).success) return null;
   const [row] = await db
     .select({ project: projects, role: projectAccess.role })
@@ -113,7 +119,7 @@ export function listStatuses(db: DB, projectId: string): Promise<Status[]> {
 }
 
 /** Like getProjectForUser, but throws NOT_FOUND (for services/actions). */
-export async function requireProjectAccess(db: DB, actor: Actor, projectId: string): Promise<ProjectAccess> {
+export async function requireProjectAccess(db: Executor, actor: Actor, projectId: string): Promise<ProjectAccess> {
   const access = await getProjectForUser(db, actor, projectId);
   if (!access) throw new DomainError("NOT_FOUND", "Projekt nicht gefunden.");
   return access;

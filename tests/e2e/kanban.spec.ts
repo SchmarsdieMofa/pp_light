@@ -52,6 +52,8 @@ test("drags cards between and within columns and keeps the order after reload", 
 });
 
 test("a card dragged through many columns makes room live and lands where it was dropped", async ({ page }) => {
+  // All four column centres must be reachable without dragging outside the browser.
+  await page.setViewportSize({ width: 1600, height: 900 });
   await login(page);
   await createProjectViaUi(page, "Hin-und-her", "hin");
   await addInColumn(page, "Offen", "Karte A");

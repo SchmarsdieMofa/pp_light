@@ -15,14 +15,24 @@ const notFound = () => new DomainError("NOT_FOUND", "Aufgabe nicht gefunden.");
 /**
  * Task plus the actor's project role. Missing task and missing access look the same (no leak).
  * `forUpdate` locks the task row until the caller's transaction ends (serializes set-replacing writes).
+ * `lockProject` serializes board writes with project closure. Read the task in a fresh
+ * statement after waiting, so its status, version and archive flag are current.
  */
 export async function loadTaskAccess(
   ex: Executor,
   actor: Actor,
   taskId: string,
-  opts: { forUpdate?: boolean } = {},
+  opts: { forUpdate?: boolean; lockProject?: boolean } = {},
 ): Promise<TaskAccess> {
   if (!z.uuid().safeParse(taskId).success) throw notFound();
+  if (opts.lockProject) {
+    const [locked] = await ex.select({ id: projects.id }).from(projects)
+      .innerJoin(tasks, eq(tasks.projectId, projects.id))
+      .innerJoin(projectAccess, and(eq(projectAccess.projectId, projects.id), eq(projectAccess.userId, actor.id)))
+      .where(eq(tasks.id, taskId))
+      .for("update", { of: projects });
+    if (!locked) throw notFound();
+  }
   const query = ex
     .select({ task: tasks, role: projectAccess.role, archivedAt: projects.archivedAt })
     .from(tasks)

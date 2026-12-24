@@ -84,6 +84,15 @@ export function ganttBar(page: Page, title: string) {
   return page.locator(`[data-slot="gantt-bar"][aria-label^="${title}"]`).first();
 }
 
+/** Leave space to drag right without triggering the timeline's edge auto-scroll. */
+export async function positionGanttBar(bar: Locator) {
+  await bar.evaluate((el) => el.scrollIntoView({ inline: "start", block: "nearest", behavior: "instant" }));
+  await expect(bar).toBeInViewport({ ratio: 0.95 });
+  const box = await bar.boundingBox();
+  if (!box) throw new Error("Gantt-Balken nicht sichtbar");
+  return box;
+}
+
 /** Width of one day on a day-unit scale (week, month): the most common gap between the timeline's grid lines. */
 export async function ganttDayWidth(page: Page) {
   await expect(page.locator('[data-slot="gantt-grid-line"]').first()).toBeVisible();

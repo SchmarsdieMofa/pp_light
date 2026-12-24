@@ -22,7 +22,7 @@ function diffSets(before: string[], after: string[]) {
   };
 }
 
-export async function setTaskAssignees(db: DB, actor: Actor, taskId: string, userIds: string[]): Promise<void> {
+export async function setTaskAssignees(db: Executor, actor: Actor, taskId: string, userIds: string[]): Promise<void> {
   const ids = parseIds(userIds, "Ungültige Zuständige.");
   await db.transaction(async (tx) => {
     const { task, role } = await loadTaskAccess(tx, actor, taskId, { forUpdate: true });

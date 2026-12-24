@@ -112,12 +112,16 @@ test("a project is dragged into a folder and out of it again", async ({ page }) 
   const section = sidebar.getByRole("group", { name: `Ordner ${folderName}` });
   const project = new RegExp(projectName);
   const drag = async (from: Locator, to: () => Locator) => {
+    await from.scrollIntoViewIfNeeded();
     const source = (await from.boundingBox())!;
     await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
     await page.mouse.down();
     await page.mouse.move(source.x + source.width / 2 + 10, source.y + source.height / 2 + 10, { steps: 3 });
     // The drop targets are measured once the drag is on (a hint appears in the unfoldered list).
     await expect(to()).toBeVisible();
+    // Both elements share a scrollable sidebar. The folder can be behind its fixed header.
+    await to().scrollIntoViewIfNeeded();
+    await expect(to()).toBeInViewport();
     const target = (await to().boundingBox())!;
     await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 8 });
     await page.mouse.up();

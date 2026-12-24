@@ -3,7 +3,7 @@ import { z } from "zod";
 import { MENTION_PATTERN, parseMentionIds } from "@/lib/mentions";
 import type { QuestionStatus } from "@/lib/enums";
 import type { DB, Executor } from "@/server/db/client";
-import { projectAccess, projects, questionPostMentions, questionPosts, questions, tasks, users } from "@/server/db/schema";
+import { projectAccess, questionPostMentions, questionPosts, questions, tasks, users } from "@/server/db/schema";
 import { DomainError } from "@/server/errors";
 import { assertCan, can, projectCtx, type Actor } from "@/server/permissions";
 import { requireProjectAccess } from "@/server/projects/service";
@@ -269,8 +269,9 @@ export async function createTaskFromQuestion(db: DB, actor: Actor, questionId: s
     .limit(1);
   const source = question.status === "resolved" && question.summary ? question.summary : (first?.body ?? "");
   const description = `Aus der Frage „${question.title}“:\n\n${source.replace(MENTION_PATTERN, "@$1")}`.slice(0, 20_000);
-  const task = await createTask(db, actor, { projectId: question.projectId, title: question.title.slice(0, 200) });
-  await db.update(tasks).set({ description }).where(eq(tasks.id, task.id));
-  const [project] = await db.select({ key: projects.key }).from(projects).where(eq(projects.id, question.projectId)).limit(1);
-  return { id: task.id, reference: `${project.key}-${task.path}` };
+  return db.transaction(async (tx) => {
+    const task = await createTask(tx, actor, { projectId: question.projectId, title: question.title.slice(0, 200) });
+    await tx.update(tasks).set({ description }).where(eq(tasks.id, task.id));
+    return { id: task.id, reference: `${access.project.key}-${task.path}` };
+  });
 }

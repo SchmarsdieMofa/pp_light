@@ -70,6 +70,8 @@ describe("listProjectTasks", () => {
     expect(await titles("_")).toEqual(["Header_bauen"]);
     expect(await titles("\\")).toEqual([]);
     expect(await titles("QRY-2")).toEqual(["Header_bauen"]);
+    expect(await titles("qry-1.1")).toEqual(["Unter"]);
+    expect(await titles("OTHER-2")).toEqual([]);
     expect(await titles("3")).toEqual(["Footer"]);
   });
 

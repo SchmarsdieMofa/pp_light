@@ -12,13 +12,19 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import type { ProjectRole } from "@/lib/enums";
 import { Textarea } from "@/components/ui/textarea";
+import { todayInZone } from "@/lib/dates";
+
+export type TemplateOption = { id: string; name: string; key: string; count: number };
 
 type FieldErrors = Record<string, string[] | undefined>;
 
 /** Opens the dialog from elsewhere (welcome tour); only the instance with `listen` reacts. */
 export const NEW_PROJECT_EVENT = "pp:new-project";
 
-export function NewProjectDialog({ listen = false, folders = [] }: { listen?: boolean; folders?: { id: string; name: string; role: ProjectRole }[] }) {
+export function NewProjectDialog({ listen = false, folders = [], templates = [] }: {
+  listen?: boolean; folders?: { id: string; name: string; role: ProjectRole }[]; templates?: TemplateOption[];
+}) {
+  const [templateId, setTemplateId] = useState("");
   const [open, setOpen] = useState(false);
   const [folderId, setFolderId] = useState("");
   // Guests of a folder only look; they cannot put projects into it.
@@ -42,6 +48,8 @@ export function NewProjectDialog({ listen = false, folders = [] }: { listen?: bo
         key: String(form.get("key") ?? ""),
         description: String(form.get("description") ?? ""),
         folderId: folderId || undefined,
+        templateId: templateId || undefined,
+        templateStart: templateId ? String(form.get("templateStart") || todayInZone()) : undefined,
       });
       if (!res.ok) {
         if (res.error.fieldErrors) setErrors(res.error.fieldErrors);
@@ -51,6 +59,8 @@ export function NewProjectDialog({ listen = false, folders = [] }: { listen?: bo
       }
       setErrors({});
       setOpen(false);
+      setTemplateId("");
+      setFolderId("");
       router.push(`/projects/${res.data.id}/board`);
     });
   }
@@ -64,7 +74,7 @@ export function NewProjectDialog({ listen = false, folders = [] }: { listen?: bo
         open={open}
         onOpenChange={(next) => {
           setOpen(next);
-          if (!next) setErrors({});
+          if (!next) { setErrors({}); setTemplateId(""); setFolderId(""); }
         }}
       >
         <DialogContent>
@@ -86,6 +96,14 @@ export function NewProjectDialog({ listen = false, folders = [] }: { listen?: bo
             <Field id="description" label="Beschreibung" errors={errors.description}>
               <Textarea id="description" name="description" rows={3} />
             </Field>
+            {templates.length > 0 && <Field id="template" label="Projektvorlage" errors={errors.templateId}>
+              <Select id="template" value={templateId} onValueChange={setTemplateId}
+                options={[{ value: "", label: "Ohne Vorlage" }, ...templates.map(t => ({ value: t.id, label: `${t.name} · ${t.key} (${t.count})` }))]} />
+            </Field>}
+            {templateId && <Field id="template-start" label="Projektstart" errors={errors.templateStart}
+              hint="Der früheste Tag der Vorlage fällt auf diesen Tag. Alle Aufgaben beginnen in der ersten offenen Spalte.">
+              <Input type="date" id="template-start" name="templateStart" defaultValue={todayInZone()} min="1900-01-01" max="2999-12-31" />
+            </Field>}
             {fillable.length > 0 && (
               <Field
                 id="project-folder"

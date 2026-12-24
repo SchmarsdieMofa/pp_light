@@ -10,6 +10,7 @@ import { listCalendarTasks } from "@/server/calendar/service";
 import { db } from "@/server/db/client";
 import { listProjectsForUser } from "@/server/projects/service";
 import { listMyWork } from "@/server/my-work/service";
+import { feedSettings } from "@/server/calendar/feed";
 
 const VIEWS: CalendarViewMode[] = ["month", "week", "list", "day"];
 /** Days the agenda shows from its anchor on. */
@@ -33,15 +34,18 @@ export default async function CalendarPage(props: { searchParams: Promise<Record
   const projects = await listProjectsForUser(db(), actor);
   const visibleIds = new Set(projects.map((p) => p.id));
   const projectIds = (params.projects ?? "").split(",").filter((id) => visibleIds.has(id));
-  const [tasks, appointments, ownTasks] = await Promise.all([listCalendarTasks(db(), actor, {
-    from,
-    to,
-    projectIds,
-    mine: params.mine === "1",
-    includeDone: params.done === "1",
-    // The agenda starting today also lists what is already late – the first thing to (re)plan.
-    overdueBefore: view === "list" && anchor <= today ? today : undefined,
-  }), listAppointments(db(), actor, { from, to, projectIds, mine: params.mine === "1" }), listMyWork(db(), actor)]);
+  const filter = { from, to, projectIds, mine: params.mine === "1" };
+  const [tasks, appointments, ownTasks, feed] = await Promise.all([
+    listCalendarTasks(db(), actor, {
+      ...filter,
+      includeDone: params.done === "1",
+      // Only today's agenda includes the overdue backlog. Past pages stay within their dates.
+      overdueBefore: view === "list" && anchor === today ? today : undefined,
+    }),
+    listAppointments(db(), actor, filter),
+    view === "day" ? listMyWork(db(), actor) : [],
+    feedSettings(db(), actor),
+  ]);
 
   return (
     <WithTaskPanel taskId={params.task} className="h-full">
@@ -54,6 +58,7 @@ export default async function CalendarPage(props: { searchParams: Promise<Record
         tasks={[...tasks, ...appointmentCalendarEntries(appointments, from, to)].sort((a, b) => a.dueDate.localeCompare(b.dueDate))}
         appointments={appointments}
         ownTasks={ownTasks}
+        feed={feed}
         initialNow={now.getTime()}
         projects={projects.map((p) => ({ id: p.id, name: p.name, key: p.key }))}
         selectedProjectIds={projectIds}

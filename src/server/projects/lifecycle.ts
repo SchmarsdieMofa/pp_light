@@ -1,5 +1,7 @@
 import { rm } from "node:fs/promises";
-import { resolve } from "node:path";
+import { storagePath } from "@/server/attachments/service";
+import { archivedFiles } from "@/server/tasks/trash";
+import { taskTrash } from "@/server/db/schema";
 import { and, asc, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { ProjectRole } from "@/lib/enums";
@@ -22,7 +24,7 @@ export const closeProjectSchema = z.object({
 });
 export type CloseProjectInput = z.input<typeof closeProjectSchema>;
 
-/** Owners and admins steer the lifecycle – also while the project is archived (that is how it comes back). */
+/** Owners steer the lifecycle, including restoring an archived project. */
 async function requireSteering(db: DB, actor: Actor, projectId: string) {
   const access = await requireProjectAccess(db, actor, projectId);
   if (!can(actor, "project.update", projectCtx(access.memberRole))) {
@@ -47,10 +49,15 @@ export async function archiveProject(db: DB, actor: Actor, projectId: string): P
 
 /** Closes the project after the review: optionally marks open tasks done, keeps the closing note, archives it. */
 export async function completeProject(db: DB, actor: Actor, projectId: string, raw: CloseProjectInput): Promise<void> {
-  const { project } = await requireSteering(db, actor, projectId);
-  if (project.archivedAt) throw new DomainError("CONFLICT", "Das Projekt ist bereits archiviert.");
+  await requireSteering(db, actor, projectId);
   const input = closeProjectSchema.parse(raw);
   await db.transaction(async (tx) => {
+    // Lock the project before updating tasks, just like individual task writes.
+    const [project] = await tx.select({ archivedAt: projects.archivedAt }).from(projects)
+      .where(eq(projects.id, projectId)).for("update");
+    if (!project) throw new DomainError("NOT_FOUND", "Projekt nicht gefunden.");
+    if (project.archivedAt) throw new DomainError("CONFLICT", "Das Projekt ist bereits archiviert.");
+    const now = new Date();
     if (input.closeOpenTasks) {
       const projectStatuses = await tx.select().from(statuses).where(eq(statuses.projectId, projectId)).orderBy(byPosition(statuses.position));
       const done = projectStatuses.find((s) => s.isDone);
@@ -59,11 +66,10 @@ export async function completeProject(db: DB, actor: Actor, projectId: string, r
       if (open.length > 0) {
         await tx
           .update(tasks)
-          .set({ statusId: done.id, updatedAt: new Date() })
+          .set({ statusId: done.id, completedAt: now, updatedAt: sql`greatest(${now.toISOString()}::timestamptz, ${tasks.updatedAt} + interval '1 millisecond')` })
           .where(and(eq(tasks.projectId, projectId), inArray(tasks.statusId, open)));
       }
     }
-    const now = new Date();
     await tx.update(projects).set({ archivedAt: now, completedAt: now, closingNote: input.note }).where(eq(projects.id, projectId));
   });
 }
@@ -80,14 +86,18 @@ export async function deleteProject(db: DB, actor: Actor, projectId: string, con
   if (confirmKey.trim().toUpperCase() !== project.key) {
     throw new DomainError("VALIDATION", `Zum Löschen bitte das Kürzel ${project.key} eingeben.`);
   }
-  const files = await db
-    .select({ storageKey: attachments.storageKey })
-    .from(attachments)
-    .innerJoin(tasks, eq(tasks.id, attachments.taskId))
-    .where(eq(tasks.projectId, projectId));
-  await db.delete(projects).where(eq(projects.id, projectId));
-  // Rows are gone (cascade); the files follow. Storage keys are server-generated UUIDs inside uploadDir.
-  await Promise.all(files.map((f) => rm(resolve(uploadDir, f.storageKey), { force: true })));
+  const keys = await db.transaction(async tx => {
+    await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).for("update");
+    const trash = await tx.select({ snapshot: taskTrash.snapshot }).from(taskTrash).where(eq(taskTrash.projectId, projectId));
+    const files = await tx
+      .select({ storageKey: attachments.storageKey })
+      .from(attachments)
+      .innerJoin(tasks, eq(tasks.id, attachments.taskId))
+      .where(eq(tasks.projectId, projectId));
+    await tx.delete(projects).where(eq(projects.id, projectId));
+    return [...files.map(f => f.storageKey), ...trash.flatMap(row => archivedFiles(row.snapshot))];
+  });
+  await Promise.all(keys.map(key => rm(storagePath(uploadDir, key), { force: true })));
 }
 
 export type ProjectReport = {

@@ -35,3 +35,24 @@ test("works on a phone: drawer navigation, board and full-screen task panel", as
   await page.goto(board.replace(/\/board$/, "/gantt"));
   await expect(page.getByText("Der Gantt-Zeitplan ist ab Tablet-Breite verfügbar.")).toBeVisible();
 });
+
+test("the dashboard and trash fit a phone screen and the calendar subscription is reachable", async ({ page }) => {
+  await login(page);
+  const fits = async () => {
+    const width = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(width).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
+  };
+  await page.getByRole("button", { name: "Menü öffnen" }).click();
+  await page.getByRole("link", { name: "Dashboard" }).click();
+  const week = page.getByRole("region", { name: "Wochenplanung" });
+  await expect(week).toBeVisible();
+  await fits();
+  await page.screenshot({ path: test.info().outputPath("mobile-dashboard.png"), fullPage: true });
+  await week.getByRole("link").first().click();
+  await page.getByRole("button", { name: "iCal-Abo" }).click();
+  await expect(page.getByRole("dialog", { name: "Kalender abonnieren" })).toBeVisible();
+  await fits();
+  await page.goto("/trash");
+  await expect(page.getByRole("heading", { name: "Papierkorb" })).toBeVisible();
+  await fits();
+});

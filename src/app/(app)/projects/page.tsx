@@ -10,6 +10,7 @@ import { todayInZone } from "@/lib/dates";
 import { requireActor } from "@/server/auth/session";
 import { db } from "@/server/db/client";
 import { listFolders } from "@/server/folders/service";
+import { listTemplates } from "@/server/projects/templates";
 import { listArchivedProjects } from "@/server/projects/lifecycle";
 import { listPinnedProjectIds } from "@/server/projects/pins";
 import { listProjectOverview } from "@/server/projects/service";
@@ -18,11 +19,12 @@ type Overview = Awaited<ReturnType<typeof listProjectOverview>>[number];
 
 export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
   const actor = await requireActor();
-  const [overview, archived, pinnedIds, folders] = await Promise.all([
+  const [overview, archived, pinnedIds, folders, templates] = await Promise.all([
     listProjectOverview(db(), actor, todayInZone()),
     listArchivedProjects(db(), actor),
     listPinnedProjectIds(db(), actor.id),
     listFolders(db(), actor),
+    listTemplates(db(), actor),
   ]);
   const pinned = new Set(pinnedIds);
   // Pinned projects first, otherwise the alphabetical order stays.
@@ -54,7 +56,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <NewFolderButton variant="outline" className="gap-2" />
-          <NewProjectDialog folders={folders} />
+          <NewProjectDialog folders={folders} templates={templates} />
         </div>
       </div>
 

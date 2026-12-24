@@ -291,14 +291,21 @@ test("deletes a task after a confirmation", async ({ page }) => {
   await expect(panel.getByLabel("Titel")).toHaveValue("Fliegt raus");
 
   await panel.getByRole("button", { name: "Aufgabe löschen" }).click();
-  await confirm.getByRole("button", { name: "Endgültig löschen" }).click();
-  await expect(page.getByText("Aufgabe DEL-2 gelöscht")).toBeVisible();
+  await confirm.getByRole("button", { name: "In den Papierkorb" }).click();
+  await expect(page.getByText("Aufgabe DEL-2 im Papierkorb")).toBeVisible();
   await expect(panel).toHaveCount(0);
   await expect(page).not.toHaveURL(/task=/);
   await expect(table.getByRole("link", { name: "Fliegt raus" })).toHaveCount(0);
   await expect(table.getByRole("link", { name: "Bleibt" })).toBeVisible();
 
-  // Its link is dead now.
+  // The old link disappears until the task is restored.
   await page.reload();
   await expect(table.getByRole("link", { name: "Fliegt raus" })).toHaveCount(0);
+  const listUrl = page.url();
+  await page.getByRole("link", { name: "Papierkorb", exact: true }).click();
+  const entry = page.getByRole("listitem").filter({ hasText: "Fliegt raus" });
+  await entry.getByRole("button", { name: "Wiederherstellen" }).click();
+  await expect(entry).toHaveCount(0);
+  await page.goto(listUrl);
+  await expect(table.getByRole("link", { name: "Fliegt raus" })).toBeVisible();
 });

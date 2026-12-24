@@ -35,6 +35,7 @@ test("manages project and task appointments and shows them in all calendar views
   await page.getByRole("link", { name: "Liste", exact: true }).click();
   await page.getByRole("link", { name: /09:00 Projektauftakt geplant/ }).click();
   await expect(page).toHaveURL(/\/appointments#/);
+  await expect(entry).toBeFocused();
 
   await page.goto(board);
   await page.getByRole("region", { name: "Offen" }).getByRole("link", { name: /Entwurf vorbereiten/ }).click();

@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { formatDate } from "@/lib/dates";
 import { Appointments } from "@/components/appointments/appointments";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -33,6 +35,7 @@ import { useTaskHref } from "./use-task-href";
  * Render with key={detail.id}.
  */
 export function TaskEditor({ detail }: { detail: TaskDetail }) {
+  const router = useRouter();
   const latestUpdatedAt = useRef(detail.updatedAt);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const href = useTaskHref();
@@ -48,6 +51,11 @@ export function TaskEditor({ detail }: { detail: TaskDetail }) {
     const res = await updateTaskAction(detail.id, latestUpdatedAt.current, patch);
     if (res.ok) {
       latestUpdatedAt.current = res.data.updatedAt;
+      const next = res.data.followUp;
+      if (next) toast.success(`Folgeaufgabe ${detail.key}-${next.path} angelegt`, {
+        description: `Fällig am ${formatDate(next.dueDate)}`,
+        action: { label: "Öffnen", onClick: () => router.push(href(next.id), { scroll: false }) },
+      });
       if (res.data.movedCount > 0 && res.data.groupId) {
         const count = res.data.movedCount;
         const groupId = res.data.groupId;
@@ -128,6 +136,13 @@ export function TaskEditor({ detail }: { detail: TaskDetail }) {
               }}
             />
             <DateField id="task-due" label="Fällig" hint="Bis wann die Aufgabe fertig sein soll. Überfällige Aufgaben werden hervorgehoben." initial={detail.dueDate} disabled={disabled} save={(dueDate) => save({ dueDate })} />
+            <SelectField key={detail.recurrence} id="task-recurrence" label="Wiederholt"
+              hint="Beim Erledigen entsteht die nächste offene Aufgabe. Der Rhythmus beginnt mit der Fälligkeit, sonst mit dem heutigen Tag. Für Änderungen öffne die nächste Aufgabe."
+              initial={detail.recurrence ?? ""}
+              disabled={disabled || detail.statuses.some((s) => s.id === detail.statusId && s.isDone)}
+              options={[{ value: "", label: "Nie" }, { value: "daily", label: "Täglich" },
+                { value: "weekly", label: "Wöchentlich" }, { value: "monthly", label: "Monatlich" }, { value: "yearly", label: "Jährlich" }]}
+              save={(value) => save({ recurrence: (value || null) as TaskPatch["recurrence"] })} />
             <DateField id="task-start" label="Start" hint="Ab wann gearbeitet wird. Start und Fällig bilden den Balken im Gantt-Diagramm." initial={detail.startDate} disabled={disabled} save={(startDate) => save({ startDate })} />
             <span className="flex items-center gap-1 text-muted-foreground">
               Labels

@@ -11,6 +11,7 @@ import { can } from "@/server/permissions";
 import { db } from "@/server/db/client";
 import { getPreferences } from "@/server/preferences/service";
 import { listFolders } from "@/server/folders/service";
+import { listTemplates } from "@/server/projects/templates";
 import { listPinnedProjectIds } from "@/server/projects/pins";
 import { listProjectsForUser } from "@/server/projects/service";
 import { getNotificationPreferences, unreadCount } from "@/server/notifications/service";
@@ -33,7 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Admins run the system (backups, server, roles); managers only the people (users, groups).
   const isAdmin = can(actor, "system.manage");
   const managesPeople = can(actor, "users.manage");
-  const [projects, pinnedIds, folders, prefs, initialUnread, emailDisabled, withPassword, users, groups, backups, server] = await Promise.all([
+  const [projects, pinnedIds, folders, prefs, initialUnread, emailDisabled, withPassword, users, groups, backups, server, templates] = await Promise.all([
     listProjectsForUser(db(), actor),
     listPinnedProjectIds(db(), actor.id),
     listFolders(db(), actor),
@@ -45,6 +46,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     can(actor, "groups.manage") ? listGroups(db(), actor) : null,
     isAdmin ? listBackupRuns(db(), actor) : null,
     isAdmin ? serverSettings() : null,
+    listTemplates(db(), actor),
   ]);
   const pinned = new Set(pinnedIds);
   // Folders are only named for people who are in them; others see their projects there without a folder
@@ -61,6 +63,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             user={{ name: actor.name, email: actor.email }}
             projects={projects.map((p) => ({ id: p.id, name: p.name, key: p.key, pinned: pinned.has(p.id), folderId: p.folderId && folderIds.has(p.folderId) ? p.folderId : null, canMove: p.role === "owner" && (!p.folderId || ownedFolderIds.has(p.folderId)) }))}
             folders={folders}
+            templates={templates}
             initialUnread={initialUnread}
           />
         }
